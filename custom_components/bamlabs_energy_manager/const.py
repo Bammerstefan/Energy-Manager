@@ -1,0 +1,2 @@
+DOMAIN = 'bamlabs_energy_manager'
+DEFAULTS = {'pv':'sensor.foxess_modbus_wechselrichter_pv_power_wechselrichter','load':'sensor.wechselrichter_load_power','soc':'sensor.wechselrichter_battery_soc_1','heater':'switch.shelly1g3_e4b3233984cc','yield_total':'sensor.wechselrichter_solar_energy_total','forecast':'sensor.solar_wetter_lernprognose_heute','tomorrow':'sensor.solar_wetter_lernprognose_morgen','capacity':20.0,'reserve':10.0,'heater_kw':10.0}
