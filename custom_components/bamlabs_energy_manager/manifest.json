@@ -1,1 +1,13 @@
-{"domain":"bamlabs_energy_manager","name":"BamLabs Energy Manager","version":"0.1.0","config_flow":true,"documentation":"https://www.home-assistant.io/integrations/","iot_class":"local_polling","requirements":[],"codeowners":[]}
+{
+  "domain": "bamlabs_energy_manager",
+  "name": "BamLabs Energy Manager",
+  "version": "0.1.1",
+  "config_flow": true,
+  "documentation": "https://github.com/Bammerstefan/Energy-Manager",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "codeowners": [
+    "@Bammerstefan"
+  ],
+  "issue_tracker": "https://github.com/Bammerstefan/Energy-Manager/issues"
+}
