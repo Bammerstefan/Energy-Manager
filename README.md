@@ -17,3 +17,9 @@ Eigenes Admin-Seitenmenü mit zehn Ansichten. Bestehende Sensoren und Lernhelfer
 
 ## v0.4.0
 Lokales Stundenarchiv (bis 17520 Vergleiche), Wetterklassen und Lernfaktoren. PV-Gesamtertragszähler in kWh oder Wh zuordnen. Faktoren werden zunächst angezeigt, nicht zur Steuerung verwendet. Bei Änderung der Anlagenparameter beginnt ein neues Lernarchiv.
+
+## v0.5.0
+Optionaler kumulativer Hausverbrauchszähler (Wh/kWh). Lokales Stundenarchiv, getrennt vom PV-Lernen. Verbrauchsprofile nach Uhrzeit und Werktag/Wochenende, bei ausreichenden Daten nach ähnlicher Modelltemperatur. Mindestens drei Vergleichswerte pro Stunde. Teilprognosen werden gekennzeichnet. Keine zusätzliche Heizlast zum gemessenen Hausverbrauch, keine Steuerung. Live-Test erforderlich.
+
+## v0.6.0
+Read-only hourly battery and fixed-tariff cost simulation, starting at the next full hour. Stops at missing load forecasts. Battery power defaults to 5 kW and round-trip efficiency to 90%; adjust both. Comparison excludes battery acquisition and wear, fixed fees and value of initial stored energy. No grid charging or appliance scheduling. Learned PV factors are used in simulation after five training hours per class. Current SOC is assumed unchanged until simulation start.

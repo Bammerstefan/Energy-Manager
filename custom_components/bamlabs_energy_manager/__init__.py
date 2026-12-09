@@ -3,6 +3,9 @@ import voluptuous as vol
 from .const import ENTITY_KEYS
 from .weather import Weather
 from .learning import Learning
+from .consumption import Consumption
+from .simulation import simulate
+from datetime import datetime, timezone
 from homeassistant.helpers import storage
 from homeassistant.const import Platform
 from homeassistant.components import panel_custom, frontend, websocket_api
@@ -40,7 +43,7 @@ async def ws_save(hass, connection, msg):
             v=c.get(k,'')
             if not isinstance(v,str) or (v and hass.states.get(v) is None): raise ValueError('Ungültige Entität: '+k)
             out[k]=v
-        for k,lo,hi in [('latitude',-90,90),('longitude',-180,180),('capacity',0,100000),('reserve',0,100),('heater_kw',0,10000),('efficiency',0.01,1),('price',-10,100),('feed_price',-10,100)]:
+        for k,lo,hi in [('latitude',-90,90),('longitude',-180,180),('capacity',0,100000),('reserve',0,100),('heater_kw',0,10000),('efficiency',0.01,1),('price',-10,100),('feed_price',-10,100),('battery_power',0,100000),('battery_efficiency',0.01,1)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c[k])
         from zoneinfo import ZoneInfo
         ZoneInfo(c['timezone']); out['timezone']=c['timezone']
@@ -61,7 +64,12 @@ async def ws_save(hass, connection, msg):
 def ws_weather(hass,connection,msg):
     entries=hass.config_entries.async_entries(DOMAIN)
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
-    connection.send_result(msg['id'],{**w.data,'learning':w.learning.summary()} if w else {})
+    if not w: return connection.send_result(msg['id'],{})
+    l=w.learning.summary(); c=w.consumption.summary(); state=hass.states.get(w.c['soc'])
+    try: soc=float(state.state) if state else None
+    except (ValueError,TypeError): soc=None
+    sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(w.data.get('hours',{}),c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc))
+    connection.send_result(msg['id'],{**w.data,'learning':l,'consumption':c,'simulation':sim})
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
@@ -76,8 +84,10 @@ async def async_setup_entry(hass, entry):
     await w.start()
     w.learning=Learning(hass,entry,w)
     await w.learning.start()
+    w.consumption=Consumption(hass,entry,w)
+    await w.consumption.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=0.4.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=0.6.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -85,6 +95,7 @@ async def async_unload_entry(hass, entry):
     if ok:
         w=hass.data[DOMAIN].pop(entry.entry_id)
         w.learning.stop()
+        w.consumption.stop()
         w.stop()
         frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok
