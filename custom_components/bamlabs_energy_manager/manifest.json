@@ -1,7 +1,7 @@
 {
   "domain": "bamlabs_energy_manager",
   "name": "BamLabs Energy Manager",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "config_flow": true,
   "documentation": "https://github.com/Bammerstefan/Energy-Manager",
   "iot_class": "local_polling",
@@ -9,5 +9,11 @@
   "codeowners": [
     "@Bammerstefan"
   ],
-  "issue_tracker": "https://github.com/Bammerstefan/Energy-Manager/issues"
+  "issue_tracker": "https://github.com/Bammerstefan/Energy-Manager/issues",
+  "dependencies": [
+    "http",
+    "frontend",
+    "panel_custom",
+    "websocket_api"
+  ]
 }

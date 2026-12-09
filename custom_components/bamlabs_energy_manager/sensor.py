@@ -27,7 +27,7 @@ class EnergySensor(SensorEntity):
         self._attr_device_class = cls
         if cls == SensorDeviceClass.POWER:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='0.1.0')
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='0.2.0')
     def number(self,key,unit=None):
         s=self.hass.states.get(self.cfg[key])
         if s is None: return None

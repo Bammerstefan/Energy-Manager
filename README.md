@@ -11,3 +11,6 @@ Private Vorabversion. Nur lesend, keine Schaltaktionen. Nutzt bestehende Prognos
 Bestehende Helfer, Automationen und InfluxDB unverändert lassen. Entfernen über Geräte & Dienste; anschließend optional Ordner löschen und neu starten.
 
 Speicherenergie ist theoretisch, Überschuss ist PV minus Hauslast (nicht Netzeinspeisung), Heizleistung ist eine Volllastschätzung. Keine automatische Steuerung. Nicht auf einem echten HA-System getestet.
+
+## v0.2.0
+Eigenes Admin-Seitenmenü mit zehn Ansichten. Bestehende Sensoren und Lernhelfer werden gelesen; keine Geräte werden geschaltet. Nach Update HA neu starten und Browser aktualisieren. Bestehende Integration nicht löschen. Die 7-Tage-Rohprognose nutzt die vorhandenen Open-Meteo-REST-Sensoren, 5/10/5 kWp und Faktor 0,8. Keine eigenständige Datenbank oder Lernengine. Fehlende Sensorwerte erscheinen als Strich. Einstellungen sind in dieser Version nur lesbar.
