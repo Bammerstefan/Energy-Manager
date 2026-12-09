@@ -1,1 +1,30 @@
-{"config": {"step": {"user": {"title": "BamLabs Energy Manager", "description": "Vorhandene Sensoren auswählen. Keine Geräte werden geschaltet.", "data": {"pv": "PV-Leistung", "load": "Hausleistung", "soc": "Akkuladestand", "heater": "Heizungsschalter", "yield_total": "PV-Gesamtertrag", "forecast": "Prognose heute", "tomorrow": "Prognose morgen", "capacity": "Speicher (kWh)", "reserve": "Mindestreserve (%)", "heater_kw": "Heizung Nennleistung (kW)"}}}, "abort": {"single_instance_allowed": "Bereits eingerichtet."}}}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BamLabs Energy Manager",
+        "description": "Wähle deine Sensoren.",
+        "data": {
+          "pv": "PV-Leistung",
+          "load": "Hausleistung",
+          "yield_total": "PV-Gesamtertrag",
+          "load_total": "Hausverbrauch Gesamtzähler",
+          "soc": "Akkuladestand (%)"
+        }
+      },
+      "plant": {
+        "title": "PV-Anlage",
+        "description": "Süd 0°, Ost −90°, West +90°. Weitere Dachflächen in den Einstellungen.",
+        "data": {
+          "kwp": "PV kWp",
+          "tilt": "Neigung °",
+          "azimuth": "Azimut °",
+          "capacity": "Speicher kWh"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet."
+    }
+  }
+}

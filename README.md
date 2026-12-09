@@ -23,3 +23,15 @@ Optionaler kumulativer Hausverbrauchszähler (Wh/kWh). Lokales Stundenarchiv, ge
 
 ## v0.6.0
 Read-only hourly battery and fixed-tariff cost simulation, starting at the next full hour. Stops at missing load forecasts. Battery power defaults to 5 kW and round-trip efficiency to 90%; adjust both. Comparison excludes battery acquisition and wear, fixed fees and value of initial stored energy. No grid charging or appliance scheduling. Learned PV factors are used in simulation after five training hours per class. Current SOC is assumed unchanged until simulation start.
+
+## 0.7.0
+Advisory consumer planning with priority, power, duration, SOC and daily time window. No switching. Existing consumers default to non-flexible. Full hours reserved conservatively.
+
+## 0.8.0 – experimentelle Automatik
+Nur dedizierte, für automatische Netzschaltung geeignete switch-Entitäten ohne konkurrierende Automationen freigeben. Keine Heizungen, sicherheitskritischen Geräte oder Geräte mit erforderlicher Nachlaufzeit. Pro Gerät flexible/automatic aktivieren, Leistung und Laufzeiten setzen. Im Verbraucherbereich zusätzlich global freigeben. Neustart, Konfigurationsänderung und Pause deaktivieren die Steuerung; laufende Geräte bleiben dabei unverändert. Nach einem Lauf wird das Gerät bis zur erneuten Freigabe pausiert. Live-PV, Hauslast, Einspeisung und Netzbezug müssen als positive W/kW-Messwerte vorliegen; bei Speicher auch SOC. Sicherheitsbedingungen können Mindestlaufzeit übersteuern. Keine Garantie für manuelle Eingriffe zwischen Abtastungen. Keine prognosebasierte automatische Ausführung. Vor produktivem Einsatz mit ungefährlicher Testlast prüfen.
+
+## 0.9.0 – dynamische Tarife
+Optionaler HA-Tarifsensor mit Attribut `prices`, einer Liste von Objekten wie `{"start":"2026-12-09T12:00:00+01:00","price":0.24}`. Preis in EUR/kWh inklusive variabler Abgaben, Beginn jeder vollen Stunde mit UTC-Offset. Keine automatische Anbieteranbindung oder Umrechnung von Börsenpreisen. Fehlende/ungültige Preise stoppen die Simulation statt einen Festpreis zu unterstellen. Festtarif bleibt Standard. Verbraucherplanung bleibt auf PV-Überschuss begrenzt; bei mehreren geeigneten Fenstern bevorzugt sie niedrigere Bezugspreise als Risikopuffer. Keine Netzladung, keine preisgesteuerten Schaltbefehle. Bestehende Live-Automatik unverändert. HA-Livetest erforderlich.
+
+## 1.0.0 – Release Candidate
+Guided sensor/plant setup, diagnostic panel, JSON export of configuration and learning archives, configuration-only import with automatic switching disabled. Additional roof planes in panel settings. German panel; setup translations German/English. Existing installations retain their configuration. Live HA testing required before enabling control. Archive restore and full English panel are not implemented. Export includes private location and consumption data.

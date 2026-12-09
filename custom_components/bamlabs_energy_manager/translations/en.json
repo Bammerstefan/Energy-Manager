@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BamLabs Energy Manager",
+        "description": "Select your sensors.",
+        "data": {
+          "pv": "PV power",
+          "load": "House power",
+          "yield_total": "PV energy total",
+          "load_total": "House energy total",
+          "soc": "Battery charge (%)"
+        }
+      },
+      "plant": {
+        "title": "PV configuration",
+        "description": "South 0°, east −90°, west +90°. Additional planes in panel settings.",
+        "data": {
+          "kwp": "PV kWp",
+          "tilt": "Tilt °",
+          "azimuth": "Azimuth °",
+          "capacity": "Battery kWh"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured"
+    }
+  }
+}

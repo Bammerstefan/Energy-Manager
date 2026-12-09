@@ -5,6 +5,9 @@ from .weather import Weather
 from .learning import Learning
 from .consumption import Consumption
 from .simulation import simulate
+from .tariffs import prices_for
+from .planning import plan_consumers
+from .control import Control
 from datetime import datetime, timezone
 from homeassistant.helpers import storage
 from homeassistant.const import Platform
@@ -26,7 +29,7 @@ def config_for(hass, entry):
     c={**DEFAULTS, **entry.data, **entry.options}
     for k in ('latitude','longitude','timezone'):
         if c[k] is None or c[k]=='': c[k]=getattr(hass.config, 'time_zone' if k=='timezone' else k)
-    if 'legacy' not in entry.options and str(entry.data.get('pv','')).startswith('sensor.foxess_modbus_wechselrichter_pv_power_wechselrichter'):
+    if 'legacy' not in entry.options and 'legacy' not in entry.data and str(entry.data.get('pv','')).startswith('sensor.foxess_modbus_wechselrichter_pv_power_wechselrichter'):
         c.update(legacy=True)
         if not c['planes']: c['planes']=[{'kwp':5,'azimuth':-90,'tilt':30},{'kwp':10,'azimuth':0,'tilt':30},{'kwp':5,'azimuth':90,'tilt':30}]
     return c
@@ -48,11 +51,16 @@ async def ws_save(hass, connection, msg):
         from zoneinfo import ZoneInfo
         ZoneInfo(c['timezone']); out['timezone']=c['timezone']
         out['planes']=vol.Schema([{'kwp':vol.All(vol.Coerce(float),vol.Range(min=0,max=100000)),'azimuth':vol.All(vol.Coerce(float),vol.Range(min=-180,max=180)),'tilt':vol.All(vol.Coerce(float),vol.Range(min=0,max=90))}])(c['planes'])
-        out['consumers']=vol.Schema([{'name':str,'entity':str}])(c.get('consumers',[]))
+        out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
         for x in out['consumers']:
             if not hass.states.get(x['entity']): raise ValueError('Verbraucher fehlt')
+            if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
+        if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type'): out[k]=str(c.get(k,''))[:100]
         out['legacy']=bool(c.get('legacy',False))
+        out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
+        out['tariff_entity']=str(c.get('tariff_entity',''))
+        if out['dynamic_tariff'] and (not out['tariff_entity'].startswith('sensor.') or not hass.states.get(out['tariff_entity'])): raise ValueError('Tarifsensor fehlt')
     except (ValueError,TypeError,KeyError,vol.Invalid) as err: return connection.send_error(msg['id'],'invalid_config',str(err))
     entry=entries[0]; hass.config_entries.async_update_entry(entry,options=out)
     await hass.config_entries.async_reload(entry.entry_id)
@@ -68,14 +76,27 @@ def ws_weather(hass,connection,msg):
     l=w.learning.summary(); c=w.consumption.summary(); state=hass.states.get(w.c['soc'])
     try: soc=float(state.state) if state else None
     except (ValueError,TypeError): soc=None
-    sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(w.data.get('hours',{}),c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc))
-    connection.send_result(msg['id'],{**w.data,'learning':l,'consumption':c,'simulation':sim})
+    sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(w.data.get('hours',{}),c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
+    connection.send_result(msg['id'],{**w.data,'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_arm(hass,connection,msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w: return connection.send_error(msg['id'],'not_found','Integration fehlt')
+    await w.control.arm(msg['enabled'])
+    connection.send_result(msg['id'],w.control.status())
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
     websocket_api.async_register_command(hass, ws_config)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_weather)
+    websocket_api.async_register_command(hass, ws_arm)
+    websocket_api.async_register_command(hass, ws_diagnostics)
+    websocket_api.async_register_command(hass, ws_export)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -86,16 +107,45 @@ async def async_setup_entry(hass, entry):
     await w.learning.start()
     w.consumption=Consumption(hass,entry,w)
     await w.consumption.start()
+    w.control=Control(hass,entry,w)
+    await w.control.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=0.6.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.0.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
     ok = await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
     if ok:
         w=hass.data[DOMAIN].pop(entry.entry_id)
+        await w.control.stop()
         w.learning.stop()
         w.consumption.stop()
         w.stop()
         frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/diagnostics'})
+@websocket_api.require_admin
+@callback
+def ws_diagnostics(hass, connection, msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    if not entries: return connection.send_error(msg['id'],'not_found','Integration fehlt')
+    c=config_for(hass,entries[0]); checks=[]
+    for key, units in {'pv':['W','kW'],'load':['W','kW'],'yield_total':['Wh','kWh'],'load_total':['Wh','kWh'],'soc':['%'],'grid':['W','kW'],'feed':['W','kW']}.items():
+        if key=='soc' and not c['capacity']: continue
+        entity=c.get(key); state=hass.states.get(entity) if entity else None
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        ok=bool(state and state.state not in ('unknown','unavailable') and unit in units)
+        checks.append(dict(key=key,entity=entity,unit=unit,ok=ok,state=state.state if state else None))
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id)
+    connection.send_result(msg['id'],dict(checks=checks,planes=len(c['planes']),weather_updated=w.data.get('updated') if w else None,weather_stale=w.data.get('stale',True) if w else True))
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/export'})
+@websocket_api.require_admin
+@callback
+def ws_export(hass,connection,msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    if not entries: return connection.send_error(msg['id'],'not_found','Integration fehlt')
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id)
+    if not w: return connection.send_error(msg['id'],'not_loaded','Integration nicht geladen')
+    connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data))
