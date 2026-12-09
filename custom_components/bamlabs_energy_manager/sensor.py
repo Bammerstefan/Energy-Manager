@@ -19,7 +19,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class EnergySensor(SensorEntity):
     _attr_has_entity_name = True
     def __init__(self, entry, key, name, unit, cls):
-        self.cfg = {**DEFAULTS, **entry.data}
+        self.entry = entry
+        self.cfg = {**DEFAULTS, **entry.data, **entry.options}
         self.key = key
         self._attr_name = name
         self._attr_unique_id = f'{entry.entry_id}_{key}'
@@ -27,7 +28,7 @@ class EnergySensor(SensorEntity):
         self._attr_device_class = cls
         if cls == SensorDeviceClass.POWER:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='0.2.0')
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='0.3.0')
     def number(self,key,unit=None):
         s=self.hass.states.get(self.cfg[key])
         if s is None: return None
@@ -47,7 +48,13 @@ class EnergySensor(SensorEntity):
         h=self.hass.states.get(c['heater']); heater=c['heater_kw'] if h and h.state=='on' else 0 if h and h.state=='off' else None
         if self.key=='advice':
             v='Messwerte fehlen' if available is None or surplus is None else 'Speicherreserve beachten' if available<1 else 'PV-Überschuss prüfen' if surplus>1 else 'Verbrauch beobachten'
-        elif self.key in ('forecast','tomorrow'): v=self.number(self.key,'kWh')
+        elif self.key in ('forecast','tomorrow'):
+            from datetime import datetime, timedelta
+            from zoneinfo import ZoneInfo
+            w=self.hass.data.get(DOMAIN,{}).get(self.entry.entry_id)
+            d=(datetime.now(ZoneInfo(w.c['timezone']))+timedelta(days=int(self.key=='tomorrow'))).date().isoformat() if w else ''
+            v=w.data.get('days',{}).get(d) if w else None
+            if v is None: v=self.number(self.key,'kWh')
         else: v={'available':available,'surplus':surplus,'heater_power':heater}[self.key]
         self._attr_available=v is not None
         self._attr_native_value=round(v,3) if isinstance(v,(int,float)) else v
