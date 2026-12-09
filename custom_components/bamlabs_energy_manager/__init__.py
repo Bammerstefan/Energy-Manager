@@ -2,6 +2,7 @@ from pathlib import Path
 import voluptuous as vol
 from .const import ENTITY_KEYS
 from .weather import Weather
+from .learning import Learning
 from homeassistant.helpers import storage
 from homeassistant.const import Platform
 from homeassistant.components import panel_custom, frontend, websocket_api
@@ -60,7 +61,7 @@ async def ws_save(hass, connection, msg):
 def ws_weather(hass,connection,msg):
     entries=hass.config_entries.async_entries(DOMAIN)
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
-    connection.send_result(msg['id'],w.data if w else {})
+    connection.send_result(msg['id'],{**w.data,'learning':w.learning.summary()} if w else {})
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
@@ -73,13 +74,17 @@ async def async_setup_entry(hass, entry):
     w=Weather(hass,entry,config_for(hass,entry))
     hass.data.setdefault(DOMAIN,{})[entry.entry_id]=w
     await w.start()
+    w.learning=Learning(hass,entry,w)
+    await w.learning.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=0.3.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=0.4.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
     ok = await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
     if ok:
-        hass.data[DOMAIN].pop(entry.entry_id).stop()
+        w=hass.data[DOMAIN].pop(entry.entry_id)
+        w.learning.stop()
+        w.stop()
         frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok

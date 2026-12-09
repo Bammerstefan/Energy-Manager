@@ -14,3 +14,6 @@ Speicherenergie ist theoretisch, Überschuss ist PV minus Hauslast (nicht Netzei
 
 ## v0.2.0
 Eigenes Admin-Seitenmenü mit zehn Ansichten. Bestehende Sensoren und Lernhelfer werden gelesen; keine Geräte werden geschaltet. Nach Update HA neu starten und Browser aktualisieren. Bestehende Integration nicht löschen. Die 7-Tage-Rohprognose nutzt die vorhandenen Open-Meteo-REST-Sensoren, 5/10/5 kWp und Faktor 0,8. Keine eigenständige Datenbank oder Lernengine. Fehlende Sensorwerte erscheinen als Strich. Einstellungen sind in dieser Version nur lesbar.
+
+## v0.4.0
+Lokales Stundenarchiv (bis 17520 Vergleiche), Wetterklassen und Lernfaktoren. PV-Gesamtertragszähler in kWh oder Wh zuordnen. Faktoren werden zunächst angezeigt, nicht zur Steuerung verwendet. Bei Änderung der Anlagenparameter beginnt ein neues Lernarchiv.

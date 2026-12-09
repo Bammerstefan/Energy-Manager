@@ -19,21 +19,25 @@ class Weather:
         try:
             import asyncio
             from datetime import datetime,timezone
-            days={}; weather={}
+            days={}; weather={}; hours={}
             async with asyncio.timeout(45):
                 for plane in c['planes']:
-                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':c['timezone'],'forecast_days':7,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration','tilt':plane['tilt'],'azimuth':plane['azimuth']}
+                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':'GMT','timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration,snowfall,rain','tilt':plane['tilt'],'azimuth':plane['azimuth']}
                     async with async_get_clientsession(self.hass).get('https://api.open-meteo.com/v1/forecast',params=params) as resp:
                         resp.raise_for_status(); h=(await resp.json())['hourly']
-                    for t,v in zip(h['time'],h['global_tilted_irradiance']):
+                    for i,(t,v) in enumerate(zip(h['time'],h['global_tilted_irradiance'])):
                         if v is None: raise ValueError('Missing irradiance')
                         from datetime import datetime as dt
-                        d=(dt.fromisoformat(t)-timedelta(seconds=1)).date().isoformat()
+                        from zoneinfo import ZoneInfo
+                        d=dt.fromtimestamp(t-1,ZoneInfo(c['timezone'])).date().isoformat()
+                        cloud=h['cloud_cover'][i]; vis=h['visibility'][i]; snow=h['snowfall'][i]; rain=h['rain'][i]
+                        k='schnee' if snow and snow>0 else 'nebel' if vis is not None and vis<1000 else 'regen' if rain and rain>0 else 'sonnig' if cloud is not None and cloud<25 else 'wechselhaft' if cloud is not None and cloud<75 else 'bewoelkt'
+                        r=hours.setdefault(str(t),{'p':0,'class':k,'cloud':cloud,'visibility':vis,'temp':h['temperature_2m'][i],'snow':snow,'rain':rain,'sun':h['sunshine_duration'][i]}); r['p']+=v*plane['kwp']*c['efficiency']/1000
                         days[d]=days.get(d,0)+v*plane['kwp']*c['efficiency']/1000
                     weather=h
             # Exclude incomplete boundary days (midnight is preceding hour).
             dates=sorted(days)[1:-1]
-            self.data={'days':{d:round(days[d],2) for d in dates},'updated':datetime.now(timezone.utc).isoformat(),'stale':False,'weather':weather}
+            self.data={'days':{d:round(days[d],2) for d in dates},'updated':datetime.now(timezone.utc).isoformat(),'stale':False,'weather':weather,'hours':hours}
             await self.store.async_save(self.data)
         except Exception as exc:
             self.data={**self.data,'stale':True}; _LOG.warning('Weather update failed: %s',exc)
