@@ -57,7 +57,7 @@ async def ws_save(hass, connection, msg):
             if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type'): out[k]=str(c.get(k,''))[:100]
-        out['charts']=vol.Schema([vol.In(['pv','load','compare','soc','cost','sun'])])(c.get('charts',DEFAULTS['charts']))
+        out['charts']=vol.Schema([vol.In(['pv','load','compare','soc','cost','sun','flow','history'])])(c.get('charts',DEFAULTS['charts']))
         out['chart_style']=vol.In(['bar','line'])(c.get('chart_style','bar'))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -93,6 +93,7 @@ async def ws_arm(hass,connection,msg):
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
+    websocket_api.async_register_command(hass, ws_history)
     websocket_api.async_register_command(hass, ws_config)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_weather)
@@ -112,7 +113,7 @@ async def async_setup_entry(hass, entry):
     w.control=Control(hass,entry,w)
     await w.control.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.1.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.2.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -151,3 +152,26 @@ def ws_export(hass,connection,msg):
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id)
     if not w: return connection.send_error(msg['id'],'not_loaded','Integration nicht geladen')
     connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data))
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/history','days':vol.In([1,7,30,90,365,730])})
+@websocket_api.require_admin
+@callback
+def ws_history(hass, connection, msg):
+    from zoneinfo import ZoneInfo
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w: return connection.send_result(msg['id'], [])
+    cutoff=datetime.now(timezone.utc).timestamp()-msg['days']*86400
+    tz=ZoneInfo(w.c['timezone']); hourly=msg['days']==1
+    buckets={}
+    for rows, fields in [(w.learning.data.get('rows',[]), [('p','forecast'),('a','pv')]),(w.consumption.data.get('rows',[]), [('a','load')])]:
+        for r in rows:
+            if r['t']<cutoff: continue
+            d=datetime.fromtimestamp(r['t'],tz)
+            key=str(r['t']) if hourly else d.date().isoformat()
+            b=buckets.setdefault(key,{'label':d.strftime('%H:%M %z') if hourly else key})
+            for src,dst in fields:
+                if r.get(src) is not None:
+                    b[dst]=round(b.get(dst,0)+r[src],3)
+                    b[dst+'_count']=b.get(dst+'_count',0)+1
+    connection.send_result(msg['id'],[buckets[k] for k in sorted(buckets)])

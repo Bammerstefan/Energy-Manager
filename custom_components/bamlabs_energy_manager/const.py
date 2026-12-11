@@ -2,4 +2,4 @@ DOMAIN = 'bamlabs_energy_manager'
 ENTITY_KEYS = ['pv','load','soc','heater','yield_total','forecast','tomorrow','grid','feed','charge','discharge','yield_today','load_today','grid_today','feed_today','heater_runtime','heater_energy','outdoor','indoor','hour_pv','hour_load','load_total']
 DEFAULTS = {**dict.fromkeys(ENTITY_KEYS, ''), 'capacity':0.0,'reserve':10.0,'heater_kw':0.0,'heater_type':'Keine','brand':'Sonstige','planes':[], 'efficiency':0.8,'latitude':None,'longitude':None,'timezone':'','consumers':[], 'price':0.25,'feed_price':0.0,'legacy':False,'battery_power':5.0,'battery_efficiency':0.9,'dynamic_tariff':False,'tariff_entity':''}
 
-DEFAULTS.update(charts=['pv','compare'], chart_style='bar')
+DEFAULTS.update(charts=['pv','compare','flow','history'], chart_style='bar')
