@@ -57,6 +57,8 @@ async def ws_save(hass, connection, msg):
             if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type'): out[k]=str(c.get(k,''))[:100]
+        out['charts']=vol.Schema([vol.In(['pv','load','compare','soc','cost','sun'])])(c.get('charts',DEFAULTS['charts']))
+        out['chart_style']=vol.In(['bar','line'])(c.get('chart_style','bar'))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
         out['tariff_entity']=str(c.get('tariff_entity',''))
@@ -110,7 +112,7 @@ async def async_setup_entry(hass, entry):
     w.control=Control(hass,entry,w)
     await w.control.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.0.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.1.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

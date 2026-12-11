@@ -35,3 +35,6 @@ Optionaler HA-Tarifsensor mit Attribut `prices`, einer Liste von Objekten wie `{
 
 ## 1.0.0 – Release Candidate
 Guided sensor/plant setup, diagnostic panel, JSON export of configuration and learning archives, configuration-only import with automatic switching disabled. Additional roof planes in panel settings. German panel; setup translations German/English. Existing installations retain their configuration. Live HA testing required before enabling control. Archive restore and full English panel are not implemented. Export includes private location and consumption data.
+
+## 1.1.0
+Grouped settings and configurable dashboard charts (bar or line). Preferences are installation-wide. Charts use existing forecast and learning data; no new history queries or control changes.
