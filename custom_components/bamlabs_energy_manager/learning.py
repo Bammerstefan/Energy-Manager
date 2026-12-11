@@ -4,6 +4,7 @@ from math import isfinite
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_utc_time_change
 import json
+from .smart import Smart
 
 class Learning:
     def __init__(self,hass,entry,weather):
@@ -32,7 +33,7 @@ class Learning:
         self.data['rows']=rows[-17520:]
         h=self.w.data.get('hours',{}).get(str(t+3600)); self.data['pending']=None
         if total is not None and h and not self.w.data.get('stale'):
-            self.data['pending']={**h,'t':t,'total':total,'issued':self.w.data.get('updated')}
+            self.data['pending']={**h,**Smart(self.data['rows'],self.w.c['timezone']).predict(h,t),'t':t,'total':total,'issued':self.w.data.get('updated')}
         await self.store.async_save(self.data)
     def summary(self):
         rows=self.data.get('rows',[]); valid=[r for r in rows if r['p']>=0.2]; return {'count':len(rows),'trained':len(valid),'factors':self.data.get('factors',{}),'last':rows[-1] if rows else None,'mae':round(sum(abs(r['error']) for r in valid)/len(valid),3) if valid else None,'recent':rows[-24:]}

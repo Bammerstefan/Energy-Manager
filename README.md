@@ -44,3 +44,18 @@ Optionaler Live-Energiefluss und historische Diagramme aus lokalen Lernarchiven 
 
 ## Dashboard 1.3.0
 Grafiken sortieren, halbe oder volle Breite und individueller Diagrammtyp. Historische Netz- und Speicherenergie benötigt kumulative Wh/kWh-Zähler in den Sensoreinstellungen. SOC ist eine stündliche Momentaufnahme. Neue Historie beginnt nach Installation; keine rückwirkende Erfassung.
+
+## v1.4.0
+Kalenderberichte (Tag/Monat/Jahr), CSV, Energie- und Temperaturdiagramme. Bezugskosten und Einspeiseerlöse werden ab Update anhand gemessener Stundenenergie und verfügbarer Tarife archiviert. Fehlende Werte bleiben leer. Quoten sind Näherungen auf gemeinsamen Messstunden, keine abrechnungsfähigen Werte. Kein automatischer Versand.
+
+## 1.5.0
+Optionaler separater Heizstrom-Gesamtzähler und Außentemperatursensor, stündliches Heizarchiv, Temperaturgruppen, Teilprognose und theoretischer Wärmepumpenvergleich. Keine Heizungssteuerung.
+
+## v1.6.0
+Wetterzentrum mit Dachflächenprognosen, Wolkenschichten, Strahlung, Nebel-/Schneefallindikatoren und historischer Rohprognosequalität. Neue Wetterfelder nach erfolgreichem API-Abruf. Keine Änderung der Gerätesteuerung.
+
+## v1.7.0
+Adaptive hourly forecast: raw, regularized global, seasonal/hour/weather context and nearest weather analogues. Predictions are archived before the actual yield is known; selection uses the same historical test hours for all models, minimum 48 and 2% improvement over raw. Existing archives are retained. Dashboard and simulation use selected model; HA forecast entities still expose raw values. Model training uses up to 4000 eligible hours and validation up to 720 eligible hours. No measured shading attribution or guaranteed forecast accuracy. Live HA testing pending.
+
+## 1.8.0
+Adaptive Tagesprognose, vier neue Prognosesensoren und Wetterklassenfehler. Tageszähler optional; keine garantierten Unsicherheitsintervalle.

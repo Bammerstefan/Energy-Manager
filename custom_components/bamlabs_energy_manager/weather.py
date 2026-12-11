@@ -21,8 +21,8 @@ class Weather:
             from datetime import datetime,timezone
             days={}; weather={}; hours={}
             async with asyncio.timeout(45):
-                for plane in c['planes']:
-                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':'GMT','timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration,snowfall,rain','tilt':plane['tilt'],'azimuth':plane['azimuth']}
+                for plane_index, plane in enumerate(c['planes']):
+                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':'GMT','timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration,snowfall,rain,cloud_cover_low,cloud_cover_mid,cloud_cover_high,diffuse_radiation,direct_radiation,snow_depth','tilt':plane['tilt'],'azimuth':plane['azimuth']}
                     async with async_get_clientsession(self.hass).get('https://api.open-meteo.com/v1/forecast',params=params) as resp:
                         resp.raise_for_status(); h=(await resp.json())['hourly']
                     for i,(t,v) in enumerate(zip(h['time'],h['global_tilted_irradiance'])):
@@ -33,6 +33,9 @@ class Weather:
                         cloud=h['cloud_cover'][i]; vis=h['visibility'][i]; snow=h['snowfall'][i]; rain=h['rain'][i]
                         k='schnee' if snow and snow>0 else 'nebel' if vis is not None and vis<1000 else 'regen' if rain and rain>0 else 'sonnig' if cloud is not None and cloud<25 else 'wechselhaft' if cloud is not None and cloud<75 else 'bewoelkt'
                         r=hours.setdefault(str(t),{'p':0,'class':k,'cloud':cloud,'visibility':vis,'temp':h['temperature_2m'][i],'snow':snow,'rain':rain,'sun':h['sunshine_duration'][i]}); r['p']+=v*plane['kwp']*c['efficiency']/1000
+                        r.setdefault('planes',{})[str(plane_index)]=round(v*plane['kwp']*c['efficiency']/1000,4)
+                        for key in ('cloud_cover_low','cloud_cover_mid','cloud_cover_high','diffuse_radiation','direct_radiation','snow_depth'):
+                            r[key]=h[key][i]
                         days[d]=days.get(d,0)+v*plane['kwp']*c['efficiency']/1000
                     weather=h
             # Exclude incomplete boundary days (midnight is preceding hour).

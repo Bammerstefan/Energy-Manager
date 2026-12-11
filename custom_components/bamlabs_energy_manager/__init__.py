@@ -9,6 +9,13 @@ from .tariffs import prices_for
 from .planning import plan_consumers
 from .control import Control
 from .history import EnergyHistory
+from .heating import Heating
+from .reports import report
+from .quality import forecast_quality
+from .smart import forecast as smart_forecast
+from .realtime import realtime, weather_scores
+from homeassistant.helpers.event import async_track_time_interval
+from datetime import timedelta
 from datetime import datetime, timezone
 from homeassistant.helpers import storage
 from homeassistant.const import Platform
@@ -47,7 +54,7 @@ async def ws_save(hass, connection, msg):
             v=c.get(k,'')
             if not isinstance(v,str) or (v and hass.states.get(v) is None): raise ValueError('Ungültige Entität: '+k)
             out[k]=v
-        for k,lo,hi in [('latitude',-90,90),('longitude',-180,180),('capacity',0,100000),('reserve',0,100),('heater_kw',0,10000),('efficiency',0.01,1),('price',-10,100),('feed_price',-10,100),('battery_power',0,100000),('battery_efficiency',0.01,1)]:
+        for k,lo,hi in [('latitude',-90,90),('longitude',-180,180),('capacity',0,100000),('reserve',0,100),('heater_kw',0,10000),('heat_target',5,35),('heat_flow',20,90),('heat_cop',1,8),('efficiency',0.01,1),('price',-10,100),('feed_price',-10,100),('battery_power',0,100000),('battery_efficiency',0.01,1)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c[k])
         from zoneinfo import ZoneInfo
         ZoneInfo(c['timezone']); out['timezone']=c['timezone']
@@ -57,7 +64,7 @@ async def ws_save(hass, connection, msg):
             if not hass.states.get(x['entity']): raise ValueError('Verbraucher fehlt')
             if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
-        for k in ('brand','heater_type'): out[k]=str(c.get(k,''))[:100]
+        for k in ('brand','heater_type','heat_distribution'): out[k]=str(c.get(k,''))[:100]
         out['charts']=vol.Schema([vol.In(['pv','load','compare','soc','cost','sun','flow','history'])])(c.get('charts',DEFAULTS['charts']))
         out['chart_sizes']=vol.Schema({vol.In(['pv','load','compare','soc','cost','sun','flow','history']):vol.In(['small','wide'])})(c.get('chart_sizes',{}))
         out['chart_types']=vol.Schema({vol.In(['pv','load','compare','soc','cost','sun','flow','history']):vol.In(['bar','line'])})(c.get('chart_types',{}))
@@ -72,18 +79,38 @@ async def ws_save(hass, connection, msg):
     await hass.config_entries.async_reload(entry.entry_id)
     connection.send_result(msg['id'],config_for(hass,entry))
 
+async def refresh_prediction(w):
+    rows=list(w.learning.data.get('rows',[]))
+    key=(w.data.get('updated'),len(rows),(rows or [{}])[-1].get('t'))
+    if getattr(w,'smart_key',None)!=key:
+        w.smart_cache=await w.hass.async_add_executor_job(smart_forecast,w.data.get('hours',{}),rows,w.c['timezone'])
+        w.smart_key=key
+    hours, days, model=w.smart_cache
+    actual=None
+    entity=w.c.get('yield_today')
+    state=w.hass.states.get(entity) if entity else None
+    if state and state.attributes.get('unit_of_measurement') in ('Wh','kWh'):
+        try: actual=float(state.state)/(1000 if state.attributes['unit_of_measurement']=='Wh' else 1)
+        except (ValueError,TypeError): pass
+    if w.data.get('stale'): actual=None; rows=[]
+    hours, days, live=realtime(hours,rows,w.c['timezone'],datetime.now(timezone.utc),actual)
+    days={d:days[d] for d in w.data.get('days',{}) if d in days}
+    w.prediction=(hours,days,model,live)
+    return w.prediction
+
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/weather'})
 @websocket_api.require_admin
-@callback
-def ws_weather(hass,connection,msg):
+@websocket_api.async_response
+async def ws_weather(hass,connection,msg):
     entries=hass.config_entries.async_entries(DOMAIN)
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
     if not w: return connection.send_result(msg['id'],{})
     l=w.learning.summary(); c=w.consumption.summary(); state=hass.states.get(w.c['soc'])
     try: soc=float(state.state) if state else None
     except (ValueError,TypeError): soc=None
-    sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(w.data.get('hours',{}),c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
-    connection.send_result(msg['id'],{**w.data,'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
+    hours, smart_days, model, live = await refresh_prediction(w)
+    sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
+    connection.send_result(msg['id'],{**w.data,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
@@ -104,6 +131,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
+    websocket_api.async_register_command(hass, ws_reports)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -116,10 +144,16 @@ async def async_setup_entry(hass, entry):
     await w.consumption.start()
     w.history=EnergyHistory(hass,entry,w)
     await w.history.start()
+    w.heating=Heating(hass,entry,w)
+    await w.heating.start()
     w.control=Control(hass,entry,w)
     await w.control.start()
+    async def update_prediction(now=None):
+        await refresh_prediction(w)
+    w.prediction_cancel=async_track_time_interval(hass,update_prediction,timedelta(minutes=2))
+    await update_prediction()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.3.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.8.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -127,9 +161,11 @@ async def async_unload_entry(hass, entry):
     if ok:
         w=hass.data[DOMAIN].pop(entry.entry_id)
         await w.control.stop()
+        w.prediction_cancel()
         w.learning.stop()
         w.consumption.stop()
         w.history.stop()
+        w.heating.stop()
         w.stop()
         frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok
@@ -158,7 +194,7 @@ def ws_export(hass,connection,msg):
     if not entries: return connection.send_error(msg['id'],'not_found','Integration fehlt')
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id)
     if not w: return connection.send_error(msg['id'],'not_loaded','Integration nicht geladen')
-    connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data,energy_history=w.history.rows))
+    connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data,energy_history=w.history.rows,heating=w.heating.rows))
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/history','days':vol.In([1,7,30,90,365,730])})
 @websocket_api.require_admin
@@ -190,3 +226,12 @@ def ws_history(hass, connection, msg):
             if field in r: b[field]=round(b.get(field,0)+r[field],3)
         if 'soc' in r: b['soc']=r['soc']
     connection.send_result(msg['id'],[buckets[k] for k in sorted(buckets)])
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/reports','period':vol.In(['day','month','year'])})
+@websocket_api.require_admin
+@callback
+def ws_reports(hass, connection, msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w: return connection.send_result(msg['id'],[])
+    connection.send_result(msg['id'],report(w.learning.data.get('rows',[]),w.consumption.data.get('rows',[]),w.history.rows,w.c['timezone'],msg['period']))

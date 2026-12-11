@@ -14,6 +14,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ('forecast','Solarprognose heute','kWh',SensorDeviceClass.ENERGY),
         ('tomorrow','Solarprognose morgen','kWh',SensorDeviceClass.ENERGY),
         ('advice','Energieempfehlung',None,None),
+        ('smart_today','Intelligente Solarprognose heute','kWh',SensorDeviceClass.ENERGY),
+        ('smart_tomorrow','Intelligente Solarprognose morgen','kWh',SensorDeviceClass.ENERGY),
+        ('smart_day_after','Intelligente Solarprognose übermorgen','kWh',SensorDeviceClass.ENERGY),
+        ('smart_remaining','Intelligenter PV Restertrag heute','kWh',SensorDeviceClass.ENERGY),
     ]], True)
 
 class EnergySensor(SensorEntity):
@@ -28,7 +32,7 @@ class EnergySensor(SensorEntity):
         self._attr_device_class = cls
         if cls == SensorDeviceClass.POWER:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='0.4.0')
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='1.8.0')
     def number(self,key,unit=None):
         s=self.hass.states.get(self.cfg[key])
         if s is None: return None
@@ -48,6 +52,18 @@ class EnergySensor(SensorEntity):
         h=self.hass.states.get(c['heater']); heater=c['heater_kw'] if h and h.state=='on' else 0 if h and h.state=='off' else None
         if self.key=='advice':
             v='Messwerte fehlen' if available is None or surplus is None else 'Speicherreserve beachten' if available<1 else 'PV-Überschuss prüfen' if surplus>1 else 'Verbrauch beobachten'
+        elif self.key.startswith('smart_'):
+            from datetime import datetime, timedelta
+            from zoneinfo import ZoneInfo
+            w=self.hass.data.get(DOMAIN,{}).get(self.entry.entry_id)
+            pred=getattr(w,'prediction',None)
+            v=None
+            if pred and not w.data.get('stale'):
+                if self.key=='smart_remaining': v=pred[3]['remaining']
+                else:
+                    offset={'smart_today':0,'smart_tomorrow':1,'smart_day_after':2}[self.key]
+                    d=(datetime.now(ZoneInfo(w.c['timezone']))+timedelta(days=offset)).date().isoformat()
+                    v=pred[1].get(d)
         elif self.key in ('forecast','tomorrow'):
             from datetime import datetime, timedelta
             from zoneinfo import ZoneInfo

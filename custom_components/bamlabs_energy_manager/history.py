@@ -1,5 +1,6 @@
 """Hourly sampled energy estimates; missing intervals are not zero."""
 from math import isfinite
+from .tariffs import prices_for
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_utc_time_change
 
@@ -33,6 +34,11 @@ class EnergyHistory:
             old=self.pending.get(key)
             if old and old[0]==t-3600 and old[1]==entity and v>=old[2]: row[key]=round(v-old[2],3)
             self.pending[key]=(t,entity,v)
+        prices=prices_for(self.hass,self.w.c)
+        price=self.w.c.get('price') if prices is None else prices.get(t)
+        if 'grid' in row and isinstance(price,(int,float)) and isfinite(price): row['cost']=round(row['grid']*price,5)
+        feed_price=self.w.c.get('feed_price')
+        if 'feed' in row and isinstance(feed_price,(int,float)) and isfinite(feed_price): row['revenue']=round(row['feed']*feed_price,5)
         soc=self.value('soc')
         if soc is not None: row['soc']=soc
         if len(row)>1:

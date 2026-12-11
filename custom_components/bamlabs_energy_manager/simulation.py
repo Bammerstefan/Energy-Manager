@@ -18,7 +18,7 @@ def simulate(hours, loads, factors, config, soc, now, prices=None):
         if prices is not None and t not in prices:
             reason="Dynamischer Stundenpreis fehlt"; break
         price=config["price"] if prices is None else prices[t]
-        raw=h['p']; load=loads[ts]; f,n=factors.get(h['class'],[1,0]); pv=raw*f if n>=5 else raw
+        raw=h['p']; load=loads[ts]; f,n=factors.get(h['class'],[1,0]); pv=h.get('smart',raw*f if n>=5 else raw)
         if not all(isfinite(x) and x>=0 for x in (pv,load)): break
         surplus=max(0,pv-load); deficit=max(0,load-pv)
         charge=min(surplus,limit,max(0,cap-energy)/eff); discharge=min(deficit,limit,max(0,energy-reserve)*eff)
