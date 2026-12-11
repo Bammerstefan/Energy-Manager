@@ -39,5 +39,8 @@ Guided sensor/plant setup, diagnostic panel, JSON export of configuration and le
 ## 1.1.0
 Grouped settings and configurable dashboard charts (bar or line). Preferences are installation-wide. Charts use existing forecast and learning data; no new history queries or control changes.
 
-## 1.2.0
+## 1.3.0
 Optionaler Live-Energiefluss und historische Diagramme aus lokalen Lernarchiven (24 h bis 730 Tage). Fehlende Messstunden werden nicht als Nullwerte dargestellt. Bestehende Grafikauswahl bleibt erhalten; neue Grafiken bei Bedarf aktivieren.
+
+## Dashboard 1.3.0
+Grafiken sortieren, halbe oder volle Breite und individueller Diagrammtyp. Historische Netz- und Speicherenergie benötigt kumulative Wh/kWh-Zähler in den Sensoreinstellungen. SOC ist eine stündliche Momentaufnahme. Neue Historie beginnt nach Installation; keine rückwirkende Erfassung.

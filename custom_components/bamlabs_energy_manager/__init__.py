@@ -8,6 +8,7 @@ from .simulation import simulate
 from .tariffs import prices_for
 from .planning import plan_consumers
 from .control import Control
+from .history import EnergyHistory
 from datetime import datetime, timezone
 from homeassistant.helpers import storage
 from homeassistant.const import Platform
@@ -58,6 +59,9 @@ async def ws_save(hass, connection, msg):
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type'): out[k]=str(c.get(k,''))[:100]
         out['charts']=vol.Schema([vol.In(['pv','load','compare','soc','cost','sun','flow','history'])])(c.get('charts',DEFAULTS['charts']))
+        out['chart_sizes']=vol.Schema({vol.In(['pv','load','compare','soc','cost','sun','flow','history']):vol.In(['small','wide'])})(c.get('chart_sizes',{}))
+        out['chart_types']=vol.Schema({vol.In(['pv','load','compare','soc','cost','sun','flow','history']):vol.In(['bar','line'])})(c.get('chart_types',{}))
+        out['charts']=list(dict.fromkeys(out['charts']))
         out['chart_style']=vol.In(['bar','line'])(c.get('chart_style','bar'))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -110,10 +114,12 @@ async def async_setup_entry(hass, entry):
     await w.learning.start()
     w.consumption=Consumption(hass,entry,w)
     await w.consumption.start()
+    w.history=EnergyHistory(hass,entry,w)
+    await w.history.start()
     w.control=Control(hass,entry,w)
     await w.control.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.2.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.3.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -123,6 +129,7 @@ async def async_unload_entry(hass, entry):
         await w.control.stop()
         w.learning.stop()
         w.consumption.stop()
+        w.history.stop()
         w.stop()
         frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok
@@ -151,7 +158,7 @@ def ws_export(hass,connection,msg):
     if not entries: return connection.send_error(msg['id'],'not_found','Integration fehlt')
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id)
     if not w: return connection.send_error(msg['id'],'not_loaded','Integration nicht geladen')
-    connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data))
+    connection.send_result(msg['id'],dict(version=1,config=config_for(hass,entries[0]),learning=w.learning.data,consumption=w.consumption.data,energy_history=w.history.rows))
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/history','days':vol.In([1,7,30,90,365,730])})
 @websocket_api.require_admin
@@ -174,4 +181,12 @@ def ws_history(hass, connection, msg):
                 if r.get(src) is not None:
                     b[dst]=round(b.get(dst,0)+r[src],3)
                     b[dst+'_count']=b.get(dst+'_count',0)+1
+    for r in w.history.rows:
+        if r['t']<cutoff: continue
+        d=datetime.fromtimestamp(r['t'],tz)
+        key=str(r['t']) if hourly else d.date().isoformat()
+        b=buckets.setdefault(key,{'label':d.strftime('%H:%M %z') if hourly else key})
+        for field in ('grid','feed','charge','discharge'):
+            if field in r: b[field]=round(b.get(field,0)+r[field],3)
+        if 'soc' in r: b['soc']=r['soc']
     connection.send_result(msg['id'],[buckets[k] for k in sorted(buckets)])
