@@ -7,3 +7,5 @@ DEFAULTS.update(charts=['pv','compare','flow','history'], chart_style='bar')
 DEFAULTS.update(chart_sizes={}, chart_types={})
 
 DEFAULTS.update(heat_target=21.0, heat_flow=55.0, heat_cop=2.5, heat_distribution="Heizkörper")
+
+DEFAULTS.update(hidden_tabs=[], hidden_cards=[], hidden_sections=[], module_noct=45.0, module_temp_coeff=-0.4)

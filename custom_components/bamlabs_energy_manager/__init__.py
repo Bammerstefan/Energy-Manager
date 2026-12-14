@@ -14,6 +14,8 @@ from .reports import report
 from .quality import forecast_quality
 from .smart import forecast as smart_forecast
 from .realtime import realtime, weather_scores
+from .confidence import Confidence, patterns
+from .model_weather import diagnostics as plant_diagnostics
 from homeassistant.helpers.event import async_track_time_interval
 from datetime import timedelta
 from datetime import datetime, timezone
@@ -70,6 +72,10 @@ async def ws_save(hass, connection, msg):
         out['chart_types']=vol.Schema({vol.In(['pv','load','compare','soc','cost','sun','flow','history']):vol.In(['bar','line'])})(c.get('chart_types',{}))
         out['charts']=list(dict.fromkeys(out['charts']))
         out['chart_style']=vol.In(['bar','line'])(c.get('chart_style','bar'))
+        for k in ('hidden_tabs','hidden_cards','hidden_sections'):
+            out[k]=vol.Schema([vol.All(str,vol.Length(max=150))])(c.get(k,[]))[:200]
+        out['module_noct']=vol.All(vol.Coerce(float),vol.Range(min=20,max=80))(c.get('module_noct',45))
+        out['module_temp_coeff']=vol.All(vol.Coerce(float),vol.Range(min=-1,max=0))(c.get('module_temp_coeff',-.4))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
         out['tariff_entity']=str(c.get('tariff_entity',''))
@@ -110,7 +116,7 @@ async def ws_weather(hass,connection,msg):
     except (ValueError,TypeError): soc=None
     hours, smart_days, model, live = await refresh_prediction(w)
     sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
-    connection.send_result(msg['id'],{**w.data,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
+    connection.send_result(msg['id'],{**w.data,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
@@ -148,12 +154,15 @@ async def async_setup_entry(hass, entry):
     await w.heating.start()
     w.control=Control(hass,entry,w)
     await w.control.start()
+    w.confidence=Confidence(hass,entry,w)
+    await w.confidence.start()
     async def update_prediction(now=None):
-        await refresh_prediction(w)
+        pred=await refresh_prediction(w)
+        await w.confidence.update(pred[1],datetime.now(timezone.utc))
     w.prediction_cancel=async_track_time_interval(hass,update_prediction,timedelta(minutes=2))
     await update_prediction()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=1.8.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.2.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

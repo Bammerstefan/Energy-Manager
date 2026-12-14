@@ -18,6 +18,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ('smart_tomorrow','Intelligente Solarprognose morgen','kWh',SensorDeviceClass.ENERGY),
         ('smart_day_after','Intelligente Solarprognose übermorgen','kWh',SensorDeviceClass.ENERGY),
         ('smart_remaining','Intelligenter PV Restertrag heute','kWh',SensorDeviceClass.ENERGY),
+        *[(f'bound_{h}_{b}',f'PV Prognose {label} {name}','kWh',SensorDeviceClass.ENERGY) for h,label in [(1,'morgen'),(2,'übermorgen')] for b,name in [('low','Untergrenze'),('high','Obergrenze')]],
     ]], True)
 
 class EnergySensor(SensorEntity):
@@ -32,7 +33,7 @@ class EnergySensor(SensorEntity):
         self._attr_device_class = cls
         if cls == SensorDeviceClass.POWER:
             self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='1.8.0')
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name='BamLabs Energy Manager',manufacturer='BamLabs',model='Energy Manager',sw_version='2.0.0')
     def number(self,key,unit=None):
         s=self.hass.states.get(self.cfg[key])
         if s is None: return None
@@ -52,6 +53,13 @@ class EnergySensor(SensorEntity):
         h=self.hass.states.get(c['heater']); heater=c['heater_kw'] if h and h.state=='on' else 0 if h and h.state=='off' else None
         if self.key=='advice':
             v='Messwerte fehlen' if available is None or surplus is None else 'Speicherreserve beachten' if available<1 else 'PV-Überschuss prüfen' if surplus>1 else 'Verbrauch beobachten'
+        elif self.key.startswith('bound_'):
+            from datetime import datetime, timezone, timedelta
+            from zoneinfo import ZoneInfo
+            w=self.hass.data.get(DOMAIN,{}).get(self.entry.entry_id); v=None
+            if w and getattr(w,'prediction',None) and not w.data.get('stale'):
+                _,h,b=self.key.split('_'); now=datetime.now(timezone.utc); d=(now.astimezone(ZoneInfo(w.c['timezone'])).date()+timedelta(days=int(h))).isoformat()
+                v=w.confidence.summary(w.prediction[1],now).get(d,{}).get(b)
         elif self.key.startswith('smart_'):
             from datetime import datetime, timedelta
             from zoneinfo import ZoneInfo

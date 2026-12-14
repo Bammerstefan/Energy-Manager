@@ -6,7 +6,7 @@ from statistics import median
 
 MODELS=('raw','global','context','analog')
 def valid(r):
-    return all(isinstance(r.get(k),(int,float)) and isfinite(r[k]) and r[k]>=0 for k in ('p','a')) and r['p']>=.2
+    return all(isinstance(r.get(k),(int,float)) and isfinite(r[k]) and r[k]>=0 for k in ('p','a')) and r['p']>=.2 and r['a']<=max(2,5*r['p']) and isinstance(r.get('t'),(int,float)) and isfinite(r['t'])
 
 def features(r,tz):
     d=datetime.fromtimestamp(r['t'],tz)
@@ -42,7 +42,25 @@ class Smart:
         analog=[r for _,r in sorted(nearest,key=lambda x:x[0])[:40] if _<=8]
         models={'raw':p,'global':p*self.base,'context':p*ratio(context,self.base),'analog':p*ratio(analog,self.base)}
         chosen=self.winner if len(self.rows)>=48 else 'raw'; value=models[chosen]
-        errors=sorted(self.scores[chosen]); band=errors[min(len(errors)-1,int(.9*len(errors)))] if len(errors)>=48 else None
+        candidates={**models,**{k:v for k,v in r.get('weather_candidates',{}).items() if isinstance(v,(int,float)) and isfinite(v) and v>=0}}
+        candidates.pop('best_match',None)
+        # Compare on identical issued hours, never on fitted predictions.
+        def archived(row): return {**row.get('models',{}),**row.get('weather_candidates',{})}
+        eligible={}
+        for name in candidates:
+            pairs=[(archived(x)[name],x['p'],x['a'],x.get('class')) for x in self.rows[-720:] if name in archived(x) and isinstance(archived(x)[name],(int,float)) and isfinite(archived(x)[name])]
+            local=[x for x in pairs if x[3]==kind]
+            if len(local)>=48:pairs=local
+            if len(pairs)<48:continue
+            err=sum(abs(v-a) for v,b,a,k in pairs)/len(pairs); base=sum(abs(b-a) for v,b,a,k in pairs)/len(pairs)
+            if name=='raw' or (base>0 and err<.98*base):eligible[name]=err
+        if len(eligible)>1:
+            best=min(eligible.values()); weights={k:1/max(.05,v)**2 for k,v in eligible.items() if v<=max(.05,best*1.25)}
+            value=sum(candidates[k]*v for k,v in weights.items())/sum(weights.values()); chosen='ensemble' if len(weights)>1 else next(iter(weights))
+        elif eligible:
+            chosen=next(iter(eligible));value=candidates[chosen]
+        else:chosen='raw';value=p
+        errors=sorted(self.scores.get(chosen,[])); band=errors[min(len(errors)-1,int(.9*len(errors)))] if len(errors)>=48 else None
         return {'models':{k:round(v,4) for k,v in models.items()},'smart':round(value,4),'model':chosen,'samples':len(analog),'error_band':round(band,3) if band is not None else None}
     def summary(self):return {'training':len(self.rows),'validation':self.n,'mae':self.mae,'selected':self.winner}
 
