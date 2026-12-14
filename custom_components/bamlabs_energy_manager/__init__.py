@@ -3,8 +3,10 @@ import voluptuous as vol
 from .const import ENTITY_KEYS
 from .weather import Weather
 from .learning import Learning
+from .cockpit import cockpit
 from .consumption import Consumption
 from .simulation import simulate
+from .energy_plan import energy_plan
 from .tariffs import prices_for
 from .planning import plan_consumers
 from .control import Control
@@ -76,6 +78,12 @@ async def ws_save(hass, connection, msg):
             out[k]=vol.Schema([vol.All(str,vol.Length(max=150))])(c.get(k,[]))[:200]
         out['module_noct']=vol.All(vol.Coerce(float),vol.Range(min=20,max=80))(c.get('module_noct',45))
         out['module_temp_coeff']=vol.All(vol.Coerce(float),vol.Range(min=-1,max=0))(c.get('module_temp_coeff',-.4))
+        out['planning_goal']=vol.In(['cost','self_use','autarky'])(c.get('planning_goal','cost'))
+        out['planning_extra_reserve']=vol.All(vol.Coerce(float),vol.Range(min=0,max=100))(c.get('planning_extra_reserve',15))
+        for k,lo,hi in [('storage_max_soc',0,100),('storage_weather_reserve',0,100),('storage_wear',0,10)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        if out['storage_max_soc']<out['reserve']: raise ValueError('Maximaler SOC kleiner als Mindestreserve')
+        out['storage_grid_sim']=bool(c.get('storage_grid_sim',False))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
         out['tariff_entity']=str(c.get('tariff_entity',''))
@@ -89,7 +97,7 @@ async def refresh_prediction(w):
     rows=list(w.learning.data.get('rows',[]))
     key=(w.data.get('updated'),len(rows),(rows or [{}])[-1].get('t'))
     if getattr(w,'smart_key',None)!=key:
-        w.smart_cache=await w.hass.async_add_executor_job(smart_forecast,w.data.get('hours',{}),rows,w.c['timezone'])
+        w.smart_cache=await w.hass.async_add_executor_job(smart_forecast,w.data.get('hours',{}),rows,w.c['timezone'],w.c['latitude'],w.c['longitude'])
         w.smart_key=key
     hours, days, model=w.smart_cache
     actual=None
@@ -116,7 +124,19 @@ async def ws_weather(hass,connection,msg):
     except (ValueError,TypeError): soc=None
     hours, smart_days, model, live = await refresh_prediction(w)
     sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
-    connection.send_result(msg['id'],{**w.data,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan_consumers(sim.get('rows',[]),w.c['consumers'],w.c)})
+    bounds=w.confidence.summary(smart_days,datetime.now(timezone.utc))
+    from zoneinfo import ZoneInfo
+    cautious=[]
+    for r in sim.get('rows',[]):
+        day=datetime.fromtimestamp(r['t']-1,ZoneInfo(w.c['timezone'])).date().isoformat()
+        b=bounds.get(day,{})
+        # Daily lower range is not an hourly guarantee; subtract a proportional PV margin.
+        margin=max(0,1-b['low']/b['forecast']) if b.get('low') is not None and b.get('forecast',0)>0 else .25
+        cautious.append({**r,'feed':max(0,r['feed']-r['pv']*margin)})
+    plan=plan_consumers(cautious,w.c['consumers'],w.c)
+    strategy={} if w.data.get('stale') else energy_plan(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c),bounds,w.heating.summary())
+    details=await hass.async_add_executor_job(cockpit,list(w.learning.data.get('rows',[])),hours,live,plan,w.c['timezone'],datetime.now(timezone.utc))
+    connection.send_result(msg['id'],{**w.data,'cockpit':details,'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
@@ -162,7 +182,7 @@ async def async_setup_entry(hass, entry):
     w.prediction_cancel=async_track_time_interval(hass,update_prediction,timedelta(minutes=2))
     await update_prediction()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.2.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.6.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

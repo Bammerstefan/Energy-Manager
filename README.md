@@ -65,3 +65,15 @@ Daily forecast snapshots at 04:00, horizon-specific verification against complet
 
 ## 2.0.0
 Independent ICON/GFS candidate requests, paired historical error scoring, experimental nominal cell-temperature candidate, clear-weather performance comparison and four uncertainty sensors. Unsupported API models fall back to Best Match. Candidate selection compares against raw Best Match, not the existing adaptive model; it is experimental. Temperature is estimated, not measured. No new control actions. Historical uncertainty sensors require the existing daily verification archive. API and HA runtime tests remain outstanding.
+
+## 2.3.0
+Read-only learning cockpit: matched historical errors, model usage, live correction and advisory consumer windows. Three optional sections.
+
+## 2.4.0
+Solar-position residual candidate with prospective validation, clear-weather filtering and advisory planning margin. No automatic switching changes.
+
+## 2.5.0
+Read-only 72-hour conservative scenario planning. Cost and self-use currently share dispatch; reserve scenario holds additional SOC. Missing weather/load/tariff limits coverage. No grid charging or control changes.
+
+## 2.6.0
+Read-only weather reserve and optional dynamic tariff grid-charge scenario. Heuristic, not optimal dispatch; compare final SOC and estimated wear. No inverter commands.

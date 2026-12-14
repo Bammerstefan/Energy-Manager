@@ -17,7 +17,9 @@ def ratio(rows,prior=1):
     return max(.05,min(2.5,(sum(min(r['a'],2.5*r['p']) for r in rows)+8*prior)/(sum(r['p'] for r in rows)+8)))
 
 class Smart:
-    def __init__(self,rows,timezone):
+    def __init__(self,rows,timezone,latitude=None,longitude=None):
+        from .solar_profile import Profile
+        self.profile=Profile(rows,latitude,longitude) if latitude is not None and longitude is not None else None
         self.tz=ZoneInfo(timezone); self.rows=[r for r in rows if valid(r)][-4000:]; self.features=[features(r,self.tz) for r in self.rows]; self.base=ratio(self.rows)
         self.scores={m:[] for m in MODELS}
         for r in self.rows[-720:]:
@@ -44,6 +46,8 @@ class Smart:
         chosen=self.winner if len(self.rows)>=48 else 'raw'; value=models[chosen]
         candidates={**models,**{k:v for k,v in r.get('weather_candidates',{}).items() if isinstance(v,(int,float)) and isfinite(v) and v>=0}}
         candidates.pop('best_match',None)
+        shade=self.profile.candidate(r,t) if self.profile else None
+        if shade is not None: candidates['solar_profile']=shade
         # Compare on identical issued hours, never on fitted predictions.
         def archived(row): return {**row.get('models',{}),**row.get('weather_candidates',{})}
         eligible={}
@@ -61,12 +65,12 @@ class Smart:
             chosen=next(iter(eligible));value=candidates[chosen]
         else:chosen='raw';value=p
         errors=sorted(self.scores.get(chosen,[])); band=errors[min(len(errors)-1,int(.9*len(errors)))] if len(errors)>=48 else None
-        return {'models':{k:round(v,4) for k,v in models.items()},'smart':round(value,4),'model':chosen,'samples':len(analog),'error_band':round(band,3) if band is not None else None}
+        return {'models':{k:round(v,4) for k,v in {**models,**({'solar_profile':shade} if shade is not None else {})}.items()},'smart':round(value,4),'model':chosen,'samples':len(analog),'error_band':round(band,3) if band is not None else None}
     def summary(self):return {'training':len(self.rows),'validation':self.n,'mae':self.mae,'selected':self.winner}
 
-def forecast(hours,rows,timezone):
-    model=Smart(rows,timezone); tz=ZoneInfo(timezone); out={}; days={}
+def forecast(hours,rows,timezone,latitude=None,longitude=None):
+    model=Smart(rows,timezone,latitude,longitude); tz=ZoneInfo(timezone); out={}; days={}
     for key,h in hours.items():
         t=int(key); r={**h,**model.predict(h,t-3600)}; out[key]=r
         d=datetime.fromtimestamp(t-1,tz).date().isoformat(); days[d]=days.get(d,0)+r['smart']
-    return out,{d:round(v,2) for d,v in days.items()},model.summary()
+    return out,{d:round(v,2) for d,v in days.items()},{**model.summary(),'solar_profile':model.profile.summary() if model.profile else {}}
