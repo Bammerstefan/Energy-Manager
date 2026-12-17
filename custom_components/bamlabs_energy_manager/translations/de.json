@@ -9,7 +9,9 @@
           "load": "Hausleistung",
           "yield_total": "PV-Gesamtertrag",
           "load_total": "Hausverbrauch Gesamtzähler",
-          "soc": "Akkuladestand (%)"
+          "soc": "Akkuladestand (%)",
+          "grid_total": "Netzbezug Gesamtzähler",
+          "feed_total": "Einspeisung Gesamtzähler"
         }
       },
       "plant": {

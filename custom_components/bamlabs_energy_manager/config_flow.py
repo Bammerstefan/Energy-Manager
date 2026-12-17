@@ -11,7 +11,7 @@ class EnergyFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_plant()
         power=selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor',device_class='power'))
         energy=selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor',device_class='energy'))
-        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('pv'):power,vol.Required('load'):power,vol.Optional('yield_total'):energy,vol.Optional('load_total'):energy,vol.Optional('soc'):selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor'))}))
+        return self.async_show_form(step_id='user',data_schema=vol.Schema({vol.Required('pv'):power,vol.Required('load'):power,vol.Optional('yield_total'):energy,vol.Optional('load_total'):energy,vol.Optional('grid_total'):energy,vol.Optional('feed_total'):energy,vol.Optional('soc'):selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor'))}))
     async def async_step_plant(self,user_input=None):
         if user_input is not None:
             c={**self.initial,**user_input,'legacy':False}

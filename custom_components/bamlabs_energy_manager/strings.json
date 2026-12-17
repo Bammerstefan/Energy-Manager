@@ -9,7 +9,9 @@
           "load": "House power",
           "yield_total": "PV energy total",
           "load_total": "House energy total",
-          "soc": "Battery charge (%)"
+          "soc": "Battery charge (%)",
+          "grid_total": "Grid import total",
+          "feed_total": "Grid export total"
         }
       },
       "plant": {

@@ -3,6 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from .simulation import simulate
 from .storage_plan import storage_plan
+from .optimizer import optimize
 from .planning import plan_consumers
 
 
@@ -26,4 +27,6 @@ def energy_plan(hours, loads, factors, config, soc, now, prices, bounds, heating
         scenarios[name]={'reserve':reserve,'rows':rows,'days':s.get('days',{}),'reason':s.get('reason'),'hours':len(rows),'totals':totals,'consumers':plan_consumers(rows,c['consumers'],c)}
     base=scenarios['self_use']['rows']
     storage={'pv_only':storage_plan(base,config,soc), 'tariff':storage_plan(base,config,soc,True) if config.get('storage_grid_sim') and prices is not None else {}}
+    if config.get('optimizer_enabled'):
+        storage['optimized']=optimize(base,{**config,'storage_grid_sim':config.get('storage_grid_sim') and prices is not None},soc)
     return {'storage':storage,'selected':config['planning_goal'],'scenarios':scenarios,'heating':heating.get('forecast',{})}

@@ -77,3 +77,20 @@ Read-only 72-hour conservative scenario planning. Cost and self-use currently sh
 
 ## 2.6.0
 Read-only weather reserve and optional dynamic tariff grid-charge scenario. Heuristic, not optimal dispatch; compare final SOC and estimated wear. No inverter commands.
+
+## 2.7.0
+Optional battery dispatch optimizer (disabled by default). Simulation only; finite SOC grid, terminal SOC at least initial SOC, energy and wear costs. No device control. Existing heuristic plans remain available.
+
+## 2.8.0
+Optionales stündliches Entscheidungsarchiv, täglicher Soll-Ist-Bericht und Kostenvergleich. Standardmäßig aus. Keine automatische Anpassung der Optimierungsparameter, keine nachgewiesenen Einsparungen.
+
+## 2.9.0
+Optionales Benachrichtigungszentrum (Einstellungen, Bereich mit Entscheidungsanalyse): Master-Schalter und fünf Einzeloptionen, notify-Dienst, Grenzwerte und Versandfenster. Standardmäßig aus. Pro Meldungsart maximal eine Meldung je lokalem Kalendertag. Protokoll unter Berichte. Tagesbericht ist ein Zwischenstand, keine vollständige Tagesabrechnung. Speicherwarnung benötigt gültige Verbrauchsprognose; Tarifhinweis benötigt dynamischen Tarif. Keine neuen Schaltaktionen.
+
+## 3.0.0
+- Startseite: Live-Kennzahlen, Prognose, Saisonprofil und Ziele individuell anordnen oder ausblenden.
+- Optionales Saisonprofil mit Kalenderautomatik, Sommer, Winter, Übergangszeit und Urlaub. Reine Analyse; keine automatische Änderung von Schaltzeiten oder Speicherparametern.
+- Optionaler Monats-/Vorjahresvergleich mit Messstunden und Monats-/Jahreskosten ohne Grundgebühren. Teilzeiträume und Datenlücken beachten.
+- Optionale monatliche Verbrauchs-, Bezugskosten- und Autarkieziele.
+- Einrichtungsdialog ergänzt Netzbezugs- und Einspeise-Gesamtzähler.
+- Neue Analysefunktionen standardmäßig aus; vorhandene Speicherarchive unverändert. Kein Live-Test in Home Assistant.

@@ -7,12 +7,15 @@ from .cockpit import cockpit
 from .consumption import Consumption
 from .simulation import simulate
 from .energy_plan import energy_plan
+from .decisions import Decisions
+from .notifications import Notifications, FLAGS
 from .tariffs import prices_for
 from .planning import plan_consumers
 from .control import Control
 from .history import EnergyHistory
 from .heating import Heating
 from .reports import report
+from .season import analytics
 from .quality import forecast_quality
 from .smart import forecast as smart_forecast
 from .realtime import realtime, weather_scores
@@ -83,6 +86,20 @@ async def ws_save(hass, connection, msg):
         for k,lo,hi in [('storage_max_soc',0,100),('storage_weather_reserve',0,100),('storage_wear',0,10)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
         if out['storage_max_soc']<out['reserve']: raise ValueError('Maximaler SOC kleiner als Mindestreserve')
+        for k in ('decision_learning','daily_decision_report','savings_analysis'): out[k]=bool(c.get(k,False))
+        for k in ('notify_enabled', *FLAGS): out[k]=bool(c.get(k,False))
+        out['notify_service']=str(c.get('notify_service','')).strip()
+        if out['notify_enabled'] and (not out['notify_service'].startswith('notify.') or not hass.services.has_service('notify',out['notify_service'][7:])): raise ValueError('Gültigen notify-Dienst auswählen')
+        for k,lo,hi in [('notify_start',0,23),('notify_end',0,23),('notify_report_hour',0,23),('notify_load_minutes',1,180)]:
+            out[k]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        for k,lo,hi in [('notify_pv_limit',0,100000),('notify_soc_limit',0,100),('notify_price_limit',-10,100),('notify_load_limit',0.01,100000)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        for k in ('season_enabled','comparison_enabled','goals_enabled'): out[k]=bool(c.get(k,False))
+        out['season_mode']=vol.In(['auto','summer','winter','vacation','transition'])(c.get('season_mode','auto'))
+        for k,lo,hi in [('goal_load',0,10000000),('goal_cost',0,10000000),('goal_autarky',0,100)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        out['overview_order']=list(dict.fromkeys(vol.Schema([vol.In(DEFAULTS['overview_order'])])(c.get('overview_order',DEFAULTS['overview_order']))))
+        out['optimizer_enabled']=bool(c.get('optimizer_enabled',False))
         out['storage_grid_sim']=bool(c.get('storage_grid_sim',False))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -134,9 +151,9 @@ async def ws_weather(hass,connection,msg):
         margin=max(0,1-b['low']/b['forecast']) if b.get('low') is not None and b.get('forecast',0)>0 else .25
         cautious.append({**r,'feed':max(0,r['feed']-r['pv']*margin)})
     plan=plan_consumers(cautious,w.c['consumers'],w.c)
-    strategy={} if w.data.get('stale') else energy_plan(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c),bounds,w.heating.summary())
+    strategy={} if w.data.get('stale') else await hass.async_add_executor_job(energy_plan,hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c),bounds,w.heating.summary())
     details=await hass.async_add_executor_job(cockpit,list(w.learning.data.get('rows',[])),hours,live,plan,w.c['timezone'],datetime.now(timezone.utc))
-    connection.send_result(msg['id'],{**w.data,'cockpit':details,'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
+    connection.send_result(msg['id'],{**w.data,'cockpit':details,'seasonal':await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),w.c),'decisions':w.decisions.summary(),'notifications':w.notifications.summary(),'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
@@ -181,8 +198,12 @@ async def async_setup_entry(hass, entry):
         await w.confidence.update(pred[1],datetime.now(timezone.utc))
     w.prediction_cancel=async_track_time_interval(hass,update_prediction,timedelta(minutes=2))
     await update_prediction()
+    w.decisions=Decisions(hass,entry,w)
+    await w.decisions.start()
+    w.notifications=Notifications(hass,entry,w)
+    await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.6.0', require_admin=True)
+    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.9.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -191,6 +212,8 @@ async def async_unload_entry(hass, entry):
         w=hass.data[DOMAIN].pop(entry.entry_id)
         await w.control.stop()
         w.prediction_cancel()
+        w.notifications.stop()
+        w.decisions.stop()
         w.learning.stop()
         w.consumption.stop()
         w.history.stop()
