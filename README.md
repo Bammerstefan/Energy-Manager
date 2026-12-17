@@ -100,3 +100,12 @@ Optionales Benachrichtigungszentrum (Einstellungen, Bereich mit Entscheidungsana
 - Keep sidebar panel registered during settings reload; preserve selected settings tab. Reload still disarms automatic control as before.
 - Optional plant health: PV yield ratio, nighttime load comparison and measured battery energy totals. No per-plane diagnosis or measured round-trip efficiency without suitable data.
 - No automatic maintenance notifications added in this release.
+
+### 3.1.1
+- Kompakter Energiefluss mit geschwungenen Linien, MDI-Symbolen und HA-Schrift.
+
+## 3.1.2
+Native Home Assistant entity details for live power, battery and entity-backed consumer cards; keyboard accessible.
+
+### 3.1.3
+Calendar-date forecast mapping, local timezone requests, complete hourly day validation including DST.

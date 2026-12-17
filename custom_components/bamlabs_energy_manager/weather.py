@@ -3,6 +3,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 import logging
+from .forecast_dates import daily_totals
 from .model_weather import scores, choose, temperature_candidate
 _LOG=logging.getLogger(__name__)
 class Weather:
@@ -11,6 +12,8 @@ class Weather:
     async def start(self):
         self.data=await self.store.async_load() or {}
         self.data['stale']=True
+        from datetime import datetime, timezone
+        self.data['days']=daily_totals(self.data.get('hours',{}),self.c['timezone'],datetime.now(timezone.utc))
         self.cancel=async_track_time_interval(self.hass,self.refresh,timedelta(hours=1))
         self.hass.async_create_task(self.refresh())
     def stop(self):
@@ -24,7 +27,7 @@ class Weather:
             days={}; weather={}; hours={}
             async with asyncio.timeout(45):
                 for plane_index, plane in enumerate(c['planes']):
-                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':'GMT','timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration,snowfall,rain,cloud_cover_low,cloud_cover_mid,cloud_cover_high,diffuse_radiation,direct_radiation,snow_depth','tilt':plane['tilt'],'azimuth':plane['azimuth']}
+                    params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':c['timezone'],'timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance,temperature_2m,cloud_cover,visibility,sunshine_duration,snowfall,rain,cloud_cover_low,cloud_cover_mid,cloud_cover_high,diffuse_radiation,direct_radiation,snow_depth','tilt':plane['tilt'],'azimuth':plane['azimuth']}
                     async with async_get_clientsession(self.hass).get('https://api.open-meteo.com/v1/forecast',params=params) as resp:
                         resp.raise_for_status(); h=(await resp.json())['hourly']
                     for i,(t,v) in enumerate(zip(h['time'],h['global_tilted_irradiance'])):
@@ -48,7 +51,7 @@ class Weather:
                     candidate={}
                     async with asyncio.timeout(35):
                         for plane in c['planes']:
-                            params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':'GMT','timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance','tilt':plane['tilt'],'azimuth':plane['azimuth'],'models':source}
+                            params={'latitude':c['latitude'],'longitude':c['longitude'],'timezone':c['timezone'],'timeformat':'unixtime','forecast_days':8,'hourly':'global_tilted_irradiance','tilt':plane['tilt'],'azimuth':plane['azimuth'],'models':source}
                             async with async_get_clientsession(self.hass).get('https://api.open-meteo.com/v1/forecast',params=params) as resp:
                                 resp.raise_for_status(); h=(await resp.json())['hourly']
                             for t,v in zip(h['time'],h['global_tilted_irradiance']):
@@ -68,8 +71,8 @@ class Weather:
                 selected[name]=selected.get(name,0)+1
             model_info={'scores':stats,'available':list(alternatives),'failures':failures,'preferred_hours':selected}
             # Exclude incomplete boundary days (midnight is preceding hour).
-            dates=sorted(days)[1:-1]
-            self.data={'days':{d:round(days[d],2) for d in dates},'updated':datetime.now(timezone.utc).isoformat(),'stale':False,'weather':weather,'hours':hours,'weather_models':model_info}
+            dates=daily_totals(hours,c['timezone'],datetime.now(timezone.utc))
+            self.data={'days':dates,'updated':datetime.now(timezone.utc).isoformat(),'stale':False,'weather':weather,'hours':hours,'weather_models':model_info}
             await self.store.async_save(self.data)
         except Exception as exc:
             self.data={**self.data,'stale':True}; _LOG.warning('Weather update failed: %s',exc)
