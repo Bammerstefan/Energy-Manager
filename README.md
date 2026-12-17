@@ -94,3 +94,9 @@ Optionales Benachrichtigungszentrum (Einstellungen, Bereich mit Entscheidungsana
 - Optionale monatliche Verbrauchs-, Bezugskosten- und Autarkieziele.
 - Einrichtungsdialog ergänzt Netzbezugs- und Einspeise-Gesamtzähler.
 - Neue Analysefunktionen standardmäßig aus; vorhandene Speicherarchive unverändert. Kein Live-Test in Home Assistant.
+
+### 3.1.0
+- Compact responsive live overview with circular energy flow, recorder-backed 24-hour power charts and battery bar.
+- Keep sidebar panel registered during settings reload; preserve selected settings tab. Reload still disarms automatic control as before.
+- Optional plant health: PV yield ratio, nighttime load comparison and measured battery energy totals. No per-plane diagnosis or measured round-trip efficiency without suitable data.
+- No automatic maintenance notifications added in this release.

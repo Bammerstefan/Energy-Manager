@@ -21,3 +21,5 @@ DEFAULTS.update(decision_learning=False, daily_decision_report=False, savings_an
 DEFAULTS.update(notify_enabled=False, notify_low_pv=False, notify_low_soc=False, notify_cheap=False, notify_daily=False, notify_high_load=False, notify_service='', notify_start=7, notify_end=22, notify_report_hour=20, notify_pv_limit=5.0, notify_soc_limit=15.0, notify_price_limit=0.15, notify_load_limit=8.0, notify_load_minutes=10)
 
 DEFAULTS.update(season_enabled=False, season_mode='auto', comparison_enabled=False, goals_enabled=False, goal_load=500.0, goal_cost=100.0, goal_autarky=70.0, overview_order=['live','forecast','season','goals'])
+
+DEFAULTS.update(health_enabled=False)

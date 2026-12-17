@@ -16,6 +16,7 @@ from .history import EnergyHistory
 from .heating import Heating
 from .reports import report
 from .season import analytics
+from .health import health
 from .quality import forecast_quality
 from .smart import forecast as smart_forecast
 from .realtime import realtime, weather_scores
@@ -99,6 +100,7 @@ async def ws_save(hass, connection, msg):
         for k,lo,hi in [('goal_load',0,10000000),('goal_cost',0,10000000),('goal_autarky',0,100)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
         out['overview_order']=list(dict.fromkeys(vol.Schema([vol.In(DEFAULTS['overview_order'])])(c.get('overview_order',DEFAULTS['overview_order']))))
+        out['health_enabled']=bool(c.get('health_enabled',False))
         out['optimizer_enabled']=bool(c.get('optimizer_enabled',False))
         out['storage_grid_sim']=bool(c.get('storage_grid_sim',False))
         out['legacy']=bool(c.get('legacy',False))
@@ -107,7 +109,13 @@ async def ws_save(hass, connection, msg):
         if out['dynamic_tariff'] and (not out['tariff_entity'].startswith('sensor.') or not hass.states.get(out['tariff_entity'])): raise ValueError('Tarifsensor fehlt')
     except (ValueError,TypeError,KeyError,vol.Invalid) as err: return connection.send_error(msg['id'],'invalid_config',str(err))
     entry=entries[0]; hass.config_entries.async_update_entry(entry,options=out)
-    await hass.config_entries.async_reload(entry.entry_id)
+    # Keep the sidebar panel registered during a settings-triggered reload.
+    hass.data[DOMAIN + '_keep_panel'] = True
+    try:
+        if not await hass.config_entries.async_reload(entry.entry_id):
+            return connection.send_error(msg['id'], 'reload_failed', 'Einstellungen gespeichert, Integration konnte nicht neu geladen werden.')
+    finally:
+        hass.data.pop(DOMAIN + '_keep_panel', None)
     connection.send_result(msg['id'],config_for(hass,entry))
 
 async def refresh_prediction(w):
@@ -153,7 +161,7 @@ async def ws_weather(hass,connection,msg):
     plan=plan_consumers(cautious,w.c['consumers'],w.c)
     strategy={} if w.data.get('stale') else await hass.async_add_executor_job(energy_plan,hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c),bounds,w.heating.summary())
     details=await hass.async_add_executor_job(cockpit,list(w.learning.data.get('rows',[])),hours,live,plan,w.c['timezone'],datetime.now(timezone.utc))
-    connection.send_result(msg['id'],{**w.data,'cockpit':details,'seasonal':await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),w.c),'decisions':w.decisions.summary(),'notifications':w.notifications.summary(),'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
+    connection.send_result(msg['id'],{**w.data,'cockpit':details,'health':health(w.learning.data.get('rows',[]),w.consumption.data.get('rows',[]),w.history.rows,w.c) if w.c.get('health_enabled') else {},'seasonal':await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),w.c),'decisions':w.decisions.summary(),'notifications':w.notifications.summary(),'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
@@ -203,7 +211,8 @@ async def async_setup_entry(hass, entry):
     w.notifications=Notifications(hass,entry,w)
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
-    await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=2.9.0', require_admin=True)
+    if not hass.data.get(DOMAIN + '_keep_panel'):
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.1.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -219,7 +228,8 @@ async def async_unload_entry(hass, entry):
         w.history.stop()
         w.heating.stop()
         w.stop()
-        frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
+        if not hass.data.get(DOMAIN + '_keep_panel'):
+            frontend.async_remove_panel(hass, PANEL, warn_if_unknown=True)
     return ok
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/diagnostics'})
