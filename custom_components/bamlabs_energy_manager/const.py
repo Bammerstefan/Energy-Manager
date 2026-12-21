@@ -25,3 +25,5 @@ DEFAULTS.update(season_enabled=False, season_mode='auto', comparison_enabled=Fal
 DEFAULTS.update(health_enabled=False)
 
 DEFAULTS.update(finance_reference_price=-1.0, finance_fixed_monthly=0.0, finance_investment=0.0, finance_annual_running=0.0, finance_recorder=True)
+
+DEFAULTS.update(heat_loss_kw_k=0.0, heat_balance=17.0, heat_comparison_kwh=10.0, pellet_price_kg=0.0, pellet_heat_value=4.8, pellet_efficiency=0.85, heat_pv_min=1.0, pellet_entity="")

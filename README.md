@@ -167,3 +167,12 @@ Neue Bereiche im Tab **Berichte**, getrennt ein-/ausblendbar unter Einstellungen
 - Bestehende Lern-, Prognose-, Speicher- und Verbrauchersteuerung unverändert.
 
 Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stats.mjs`, `node tests/test_finance_panel.mjs`.
+
+## v3.6.0 – Intelligenter Heizungsmanager
+- Heizung: drei unabhängig ein-/ausblendbare Bereiche (Einstellungen > Dashboard > Detailbereiche). Separater, nur im Heizungs-Tab geladener Endpunkt mit fünf Minuten UI-Cache.
+- Wärmebedarfsprognose: heute verbleibend, morgen und übermorgen. Optional manuell angenommener Wärmeverlust kW/K × Differenz zur Heizgrenze. Ohne diese Angabe lernt das Modell den gemessenen Anteil einer direkten Elektroheizung anhand von mindestens fünf historischen Stunden pro 5-°C-Klasse. Unvollständige Tage werden nicht als vollständiger Bedarf ausgegeben.
+- Heizkostenvergleich bei gleicher Nutzwärme: direkte Elektroheizung, hypothetische Wärmepumpe (eingestellte JAZ) und Pelletsofen. Pelletpreis in €/kg, Heizwert und Wirkungsgrad frei einstellbar. Fehlender Preis bleibt unbekannt. Referenzstrompreis wie Finanzmanager; variable Energiekosten, keine realen Gesamtkosten.
+- PV-Heizfenster für 48 volle Stunden: vorsichtiger PV-Ertrag abzüglich erwartetem gesamten Hausverbrauch, ohne zusätzliche Heizlast oder Speicherberechnung. Keine Garantie für verfügbaren Überschuss.
+- Optionaler Pelletsofen-Status (z. B. climate-Entität). Keine Steuerung oder Änderung von Thermostaten.
+- Verbraucher: getrennte Sensorvorschläge für W/kW und Wh/kWh, klar bezeichnete Felder und Fehlermeldung mit erwarteter Einheit.
+- Bestehende Daten und Einstellungen bleiben erhalten. Nach HACS-Update Home Assistant neu starten und Browser aktualisieren. Python- und JavaScript-Modelltests bestanden; Live-Test in Home Assistant ausstehend.

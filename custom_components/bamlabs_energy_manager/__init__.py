@@ -17,6 +17,7 @@ from .planning import plan_consumers
 from .control import Control
 from .history import EnergyHistory
 from .heating import Heating
+from .heating_advisor import heating_advice
 from .reports import report
 from .season import analytics
 from .health import health
@@ -78,7 +79,7 @@ async def ws_save(hass, connection, msg):
                 if not entity: continue
                 measurement = hass.states.get(entity)
                 if not entity.startswith('sensor.') or measurement is None or measurement.attributes.get('unit_of_measurement') not in units:
-                    raise ValueError('Ungültiger Messsensor (' + x['name'] + '): ' + key)
+                    raise ValueError(f"{x['name']}: {entity} hat Einheit {measurement.attributes.get('unit_of_measurement', 'unbekannt') if measurement else 'unbekannt'}; erwartet: {' / '.join(units)}.")
             if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type','heat_distribution'): out[k]=str(c.get(k,''))[:100]
@@ -115,6 +116,10 @@ async def ws_save(hass, connection, msg):
         for k,lo,hi in [('finance_reference_price',-1,100),('finance_fixed_monthly',0,100000),('finance_investment',0,10000000),('finance_annual_running',0,1000000)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
         if -1 < out['finance_reference_price'] < 0: raise ValueError('Referenzpreis: -1 oder mindestens 0')
+        for k,lo,hi in [('heat_loss_kw_k',0,100),('heat_balance',5,30),('heat_comparison_kwh',0.1,10000),('pellet_price_kg',0,100),('pellet_heat_value',1,10),('pellet_efficiency',0.1,1),('heat_pv_min',0.1,10000)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        out['pellet_entity']=str(c.get('pellet_entity','')).strip()
+        if out['pellet_entity'] and not hass.states.get(out['pellet_entity']): raise ValueError('Ungültige Pelletsofen-Entität')
         out['finance_recorder']=bool(c.get('finance_recorder',True))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -221,6 +226,24 @@ async def ws_battery_outlook(hass, connection, msg):
     connection.send_result(msg['id'], result)
 
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/heating_advice'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_heating_advice(hass, connection, msg):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    w = hass.data.get(DOMAIN, {}).get(entries[0].entry_id) if entries else None
+    if not w or not hasattr(w, 'heating'):
+        return connection.send_error(msg['id'], 'not_ready', 'Heizungsmanager noch nicht verfügbar')
+    now = datetime.now(timezone.utc)
+    pred = getattr(w, 'prediction', None)
+    hours, days = (pred[0], pred[1]) if pred else ({}, {})
+    pv_enabled = 'PV-Heizfenster' not in w.c.get('hidden_sections', [])
+    loads = w.consumption.summary()['hourly'] if pv_enabled else {}
+    bounds = w.confidence.summary(days, now) if pv_enabled else {}
+    result = await hass.async_add_executor_job(heating_advice, hours, loads, bounds, list(w.heating.rows), dict(w.c), now, bool(w.data.get('stale')))
+    connection.send_result(msg['id'], result)
+
+
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -297,6 +320,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_reports)
     websocket_api.async_register_command(hass, ws_finance)
+    websocket_api.async_register_command(hass, ws_heating_advice)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -326,7 +350,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.5.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.6.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
