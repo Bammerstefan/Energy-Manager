@@ -1,0 +1,15 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();
+p.cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,price:.3,charts:[],chart_sizes:{},overview_order:[],hidden_sections:[],consumers:[],planes:[],ev_enabled:false,ev_manual_soc:40,ev_target_soc:80};
+let calls=0;p._h={states:{},callWS:async(msg)=>{assert.equal(msg.type,'bamlabs_energy_manager/mobility');calls++;const r={energy:4,pv:4,grid:0,missing:2,complete:false,cost:.4,rows:[]};return {plan:{required:6,duration:1.5,deadline:1797850800,slots:3,known:3,priced:2,solar:r,mixed:r},history:{source:'HA-Recorder',week:{energy:10,hours:168,expected:168},month:{energy:20,hours:500,expected:720,reference_cost:6},reference:.3,days:[]}}}};
+p.weather={learning:{},smart_days:{},days:{},hours:{}};
+p.tab='Übersicht';p.render();assert(!root.innerHTML.includes('data-tab="E-Auto"'));await p.refreshMobility();assert.equal(calls,0);
+p.cfg.ev_enabled=true;p.tab='E-Auto';p.render();await p.refreshMobility();assert.equal(calls,1);
+for(const label of ['Wallbox-Livestatus','E-Auto-Ladeplanung','Wallbox-Verbrauch','PV-Überschuss','Netzpreisvergleich','Ladebedarf'])assert(root.innerHTML.includes(label),label);
+await p.refreshMobility();assert.equal(calls,1);
+p.cfg.hidden_sections=['Wallbox-Livestatus','E-Auto-Ladeplanung','Wallbox-Verbrauch'];p.render();assert(root.innerHTML.includes('Alle E-Auto-Bereiche'));await p.refreshMobility(true);assert.equal(calls,1);
+p.tab='Einstellungen';p.bindSettings=()=>{};p.render();assert(root.innerHTML.includes('ev_enabled'));assert(root.innerHTML.includes('ev_energy_entity'));
+console.log('Mobility UI: optional menu, lazy requests, model and history passed.');

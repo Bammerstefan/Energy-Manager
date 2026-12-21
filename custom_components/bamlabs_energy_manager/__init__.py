@@ -21,6 +21,7 @@ from .heating import Heating
 from .heating_advisor import heating_advice
 from .energy_balance import balance, period, SECTIONS, SOURCES
 from .savings import savings, window as saving_window, SECTIONS as SAVING_SECTIONS
+from .mobility import plan_ev, ev_history, history_window, SECTIONS as EV_SECTIONS
 from .reports import report
 from .season import analytics
 from .health import health
@@ -125,6 +126,18 @@ async def ws_save(hass, connection, msg):
         if out['pellet_entity'] and not hass.states.get(out['pellet_entity']): raise ValueError('Ungültige Pelletsofen-Entität')
         for k,hi in [('saving_week_load',1000000),('saving_week_cost',1000000),('saving_week_autarky',100)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=0,max=hi))(c.get(k,DEFAULTS[k]))
+        out['ev_enabled']=bool(c.get('ev_enabled',False))
+        for k,units in [('ev_soc_entity',('%',)),('ev_power_entity',('W','kW')),('ev_energy_entity',('Wh','kWh')),('ev_status_entity',None)]:
+            entity=str(c.get(k,'')).strip();state=hass.states.get(entity) if entity else None
+            if entity and (not state or (units and state.attributes.get('unit_of_measurement') not in units)):
+                raise ValueError('Ungültiger Wallbox-Sensor: '+k)
+            out[k]=entity
+        for k,lo,hi in [('ev_manual_soc',-1,100),('ev_capacity',0,1000),('ev_target_soc',0,100),('ev_power_kw',0,1000),('ev_efficiency',0.1,1)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        if -1<out['ev_manual_soc']<0: raise ValueError('Manueller Fahrzeug-SOC: -1 oder 0–100')
+        import re
+        out['ev_departure']=str(c.get('ev_departure',DEFAULTS['ev_departure']))
+        if not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',out['ev_departure']): raise ValueError('Abfahrt als HH:MM eingeben')
         out['finance_recorder']=bool(c.get('finance_recorder',True))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -429,6 +442,59 @@ async def ws_savings(hass,connection,msg):
     connection.send_result(msg['id'],result)
 
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/mobility'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_mobility(hass,connection,msg):
+    import asyncio
+    from math import isfinite
+    from homeassistant.helpers.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w or not all(hasattr(w,k) for k in ('learning','consumption','confidence')):
+        return connection.send_error(msg['id'],'not_ready','Wallbox-Management noch nicht verfügbar')
+    cfg=dict(w.c);hidden=cfg.get('hidden_sections',[])
+    if not cfg.get('ev_enabled'): return connection.send_result(msg['id'],{})
+    now=datetime.now(timezone.utc);result={'as_of':int(now.timestamp())}
+    def read_soc(entity):
+        state=hass.states.get(entity) if entity else None
+        try:
+            v=float(state.state)
+            return v if state.attributes.get('unit_of_measurement')=='%' and isfinite(v) and 0<=v<=100 else None
+        except (AttributeError,ValueError,TypeError): return None
+    if EV_SECTIONS[1] not in hidden:
+        soc=read_soc(cfg.get('ev_soc_entity')) if cfg.get('ev_soc_entity') else cfg.get('ev_manual_soc')
+        pred=await refresh_prediction(w) if not w.data.get('stale') else None
+        hours,days=(pred[0],pred[1]) if pred else ({},{})
+        result['plan']=await hass.async_add_executor_job(plan_ev,hours,w.consumption.summary()['hourly'],w.confidence.summary(days,now),cfg,now,soc,read_soc(cfg.get('soc')),prices_for(hass,cfg),bool(w.data.get('stale')))
+    if EV_SECTIONS[2] not in hidden:
+        entity=cfg.get('ev_energy_entity');state=hass.states.get(entity) if entity else None
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        values={};note='Wallbox-Gesamtzähler in Wh/kWh zuordnen'
+        start,end=history_window(now,cfg['timezone'])
+        if unit in ('Wh','kWh'):
+            note='Keine Recorder-Zählerdifferenzen verfügbar'
+            if not hasattr(w,'ev_lock'): w.ev_lock=asyncio.Lock()
+            async with w.ev_lock:
+                key=(entity,unit,start,end);cache=getattr(w,'ev_cache',None)
+                if cache and cache[0]==key and now.timestamp()-cache[1]<1800: values=cache[2]
+                else:
+                    try:
+                        raw=await get_instance(hass).async_add_executor_job(statistics_during_period,hass,datetime.fromtimestamp(start-3600,timezone.utc),datetime.fromtimestamp(end,timezone.utc),{entity},'hour',None,{'sum'})
+                        state=hass.states.get(entity)
+                        if not state or state.attributes.get('unit_of_measurement')!=unit: raise ValueError('Einheit geändert')
+                        values=await hass.async_add_executor_job(counter_rows,raw,{'ev':(entity,unit)},start,end)
+                        w.ev_cache=(key,now.timestamp(),values)
+                    except Exception: note='Recorder nicht verfügbar'
+                if values: note='HA-Recorder'
+        ref=cfg.get('finance_reference_price',-1)
+        if ref==-1: ref=cfg.get('price')
+        data=await hass.async_add_executor_job(ev_history,values,now,cfg['timezone'],ref)
+        result['history']={**data,'source':note}
+    connection.send_result(msg['id'],result)
+
+
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
     websocket_api.async_register_command(hass, ws_history)
@@ -445,6 +511,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_heating_advice)
     websocket_api.async_register_command(hass, ws_energy_balance)
     websocket_api.async_register_command(hass, ws_savings)
+    websocket_api.async_register_command(hass, ws_mobility)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -474,7 +541,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.8.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.9.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

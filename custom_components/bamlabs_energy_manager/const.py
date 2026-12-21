@@ -29,3 +29,5 @@ DEFAULTS.update(finance_reference_price=-1.0, finance_fixed_monthly=0.0, finance
 DEFAULTS.update(heat_loss_kw_k=0.0, heat_balance=17.0, heat_comparison_kwh=10.0, pellet_price_kg=0.0, pellet_heat_value=4.8, pellet_efficiency=0.85, heat_pv_min=1.0, pellet_entity="")
 
 DEFAULTS.update(saving_week_load=0.0, saving_week_cost=0.0, saving_week_autarky=0.0)
+
+DEFAULTS.update(ev_enabled=False, ev_soc_entity="", ev_power_entity="", ev_energy_entity="", ev_status_entity="", ev_manual_soc=-1.0, ev_capacity=0.0, ev_target_soc=80.0, ev_power_kw=0.0, ev_efficiency=0.9, ev_departure="07:00")
