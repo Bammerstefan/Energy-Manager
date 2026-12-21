@@ -1,8 +1,10 @@
 """Local hourly consumption profiles, independent of PV training."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from math import isfinite
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.recorder import get_instance
+from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.helpers.event import async_track_utc_time_change
 
 class Consumption:
@@ -12,7 +14,50 @@ class Consumption:
         self.data=await self.store.async_load() or {}
         if self.data.get('source')!=self.w.c['load_total']:
             self.data={'source':self.w.c['load_total'],'rows':[],'pending':None}
+        # Backfill hourly consumption from Home Assistant long-term statistics.
+        # This lets the forecast use existing recorder history immediately,
+        # instead of waiting several days for this integration to learn from scratch.
+        await self._import_statistics()
         self.cancel=async_track_utc_time_change(self.hass,self.tick,minute=0,second=5)
+
+    async def _import_statistics(self):
+        entity=self.w.c.get('load_total')
+        if not entity:
+            return
+        start=datetime.now(timezone.utc)-timedelta(days=35)
+        end=datetime.now(timezone.utc)
+        try:
+            stats=await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start,
+                end,
+                {entity},
+                'hour',
+                None,
+                {'change'},
+            )
+        except (ImportError, RuntimeError, ValueError, TypeError):
+            return
+        historical=stats.get(entity,[]) if isinstance(stats,dict) else []
+        by_time={int(row['t']):row for row in self.data.get('rows',[]) if isinstance(row,dict) and 't' in row}
+        current_hour=int(datetime.now(timezone.utc).timestamp())//3600*3600
+        for item in historical:
+            stamp=item.get('start')
+            amount=item.get('change')
+            if stamp is None or amount is None:
+                continue
+            try:
+                stamp=int(stamp)
+                amount=float(amount)
+            except (TypeError,ValueError,OverflowError):
+                continue
+            if stamp>=current_hour or amount<0 or not isfinite(amount):
+                continue
+            # Recorder statistics are in the entity's display unit (kWh here).
+            by_time[stamp]={'t':stamp,'a':round(amount,3),'temp':None}
+        self.data['rows']=sorted(by_time.values(),key=lambda row:row['t'])[-17520:]
+        await self.store.async_save(self.data)
     def stop(self):
         if self.cancel: self.cancel()
     def total(self):
