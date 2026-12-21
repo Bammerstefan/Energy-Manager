@@ -109,3 +109,11 @@ Native Home Assistant entity details for live power, battery and entity-backed c
 
 ### 3.1.6
 Calendar-date forecast mapping, local timezone requests, complete hourly day validation including DST.
+
+### 3.1.7 – Flüssigere Live-Übersicht
+
+- Live-Messwerte, Leistungsrichtungen und Akkuladestand werden bei relevanten Sensoränderungen gebündelt (maximal einmal pro Sekunde) direkt im vorhandenen Dashboard aktualisiert.
+- Energiefluss und Mini-Kurven bleiben bei Live-Updates im DOM; fremde HA-Entitäten lösen keinen Neuaufbau aus.
+- 24-Stunden-Minikurven werden je Historienantwort einmal aufbereitet; beim erneuten Öffnen wird eine bis zu fünf Minuten alte Historienantwort wiederverwendet.
+- Nur angezeigte Prognosediagramme werden berechnet; Sonnenstunden und Zahlenformatierung werden zwischengespeichert. Wetterabfragen überlappen sich nicht.
+- Prognose-, Simulations-, Lern- und Steuerungslogik unverändert gegenüber 3.1.6.
