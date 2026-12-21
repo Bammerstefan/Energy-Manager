@@ -31,3 +31,5 @@ DEFAULTS.update(heat_loss_kw_k=0.0, heat_balance=17.0, heat_comparison_kwh=10.0,
 DEFAULTS.update(saving_week_load=0.0, saving_week_cost=0.0, saving_week_autarky=0.0)
 
 DEFAULTS.update(ev_enabled=False, ev_soc_entity="", ev_power_entity="", ev_energy_entity="", ev_status_entity="", ev_manual_soc=-1.0, ev_capacity=0.0, ev_target_soc=80.0, ev_power_kw=0.0, ev_efficiency=0.9, ev_departure="07:00")
+
+DEFAULTS.update(monitor_enabled=False, monitor_age=15, monitor_pv_drop=25, monitor_inverter="", monitor_inverter_normal="", monitor_battery="", monitor_battery_normal="")

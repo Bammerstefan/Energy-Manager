@@ -25,6 +25,7 @@ from .mobility import plan_ev, ev_history, history_window, SECTIONS as EV_SECTIO
 from .reports import report
 from .season import analytics
 from .health import health
+from .monitor import live_monitor, pv_monitor, SECTIONS as MONITOR_SECTIONS
 from .quality import forecast_quality
 from .smart import forecast as smart_forecast
 from .realtime import realtime, weather_scores
@@ -126,6 +127,14 @@ async def ws_save(hass, connection, msg):
         if out['pellet_entity'] and not hass.states.get(out['pellet_entity']): raise ValueError('Ungültige Pelletsofen-Entität')
         for k,hi in [('saving_week_load',1000000),('saving_week_cost',1000000),('saving_week_autarky',100)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=0,max=hi))(c.get(k,DEFAULTS[k]))
+        out['monitor_enabled']=bool(c.get('monitor_enabled',False))
+        for k,lo,hi in [('monitor_age',0,1440),('monitor_pv_drop',5,95)]:
+            out[k]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        for k in ('monitor_inverter','monitor_battery'):
+            entity=str(c.get(k,'')).strip()
+            if entity and not hass.states.get(entity): raise ValueError('Ungültige Statusentität: '+k)
+            out[k]=entity
+            out[k+'_normal']=str(c.get(k+'_normal','')).strip()[:250]
         out['ev_enabled']=bool(c.get('ev_enabled',False))
         for k,units in [('ev_soc_entity',('%',)),('ev_power_entity',('W','kW')),('ev_energy_entity',('Wh','kWh')),('ev_status_entity',None)]:
             entity=str(c.get(k,'')).strip();state=hass.states.get(entity) if entity else None
@@ -495,6 +504,29 @@ async def ws_mobility(hass,connection,msg):
     connection.send_result(msg['id'],result)
 
 
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/monitor'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_monitor(hass,connection,msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w or not hasattr(w,'learning'):
+        return connection.send_error(msg['id'],'not_ready','Anlagenüberwachung noch nicht verfügbar')
+    cfg=dict(w.c)
+    if not cfg.get('monitor_enabled'): return connection.send_result(msg['id'],{})
+    hidden=cfg.get('hidden_sections',[])
+    now=datetime.now(timezone.utc)
+    result={'as_of':int(now.timestamp())}
+    if MONITOR_SECTIONS[0] not in hidden or MONITOR_SECTIONS[2] not in hidden:
+        live=live_monitor(cfg,hass.states.get,now)
+        if MONITOR_SECTIONS[0] not in hidden: result['sensors']=live['sensors']
+        if MONITOR_SECTIONS[2] not in hidden:
+            result['devices']={k:v for k,v in live.items() if k!='sensors'}
+    if MONITOR_SECTIONS[1] not in hidden:
+        result['pv']=await hass.async_add_executor_job(pv_monitor,list(w.learning.data.get('rows',[])),now,cfg['timezone'],cfg['monitor_pv_drop'])
+    connection.send_result(msg['id'],result)
+
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
     websocket_api.async_register_command(hass, ws_history)
@@ -512,6 +544,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_energy_balance)
     websocket_api.async_register_command(hass, ws_savings)
     websocket_api.async_register_command(hass, ws_mobility)
+    websocket_api.async_register_command(hass, ws_monitor)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -541,7 +574,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.9.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.10.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

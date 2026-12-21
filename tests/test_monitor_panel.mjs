@@ -1,0 +1,16 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();
+p.cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,price:.3,charts:[],chart_sizes:{},overview_order:[],hidden_sections:[],consumers:[],planes:[],monitor_enabled:false};
+let calls=0;p._h={states:{},callWS:async(msg)=>{assert.equal(msg.type,'bamlabs_energy_manager/monitor');calls++;
+return {as_of:1797850800,sensors:[{level:'warning',label:'PV-Leistung',entity:'sensor.pv',value:null,reason:'Messwert nicht verfügbar'}],pv:{recent:{hours:40,days:7,ratio:.5},prior:{hours:80,days:8,ratio:1},change:-50,threshold:25,warning:true,days:[{date:'2026-12-20',actual:0,expected:3,hours:3}]},devices:{soc:5,reserve:10,below_reserve:true,devices:[{label:'Wechselrichterstatus',level:'notice',value:'<script>',reason:'Originalstatus'}]}}}};
+p.weather={learning:{},smart_days:{},days:{},hours:{}};
+p.tab='Übersicht';p.render();assert(!root.innerHTML.includes('data-tab="Anlagenüberwachung"'));await p.refreshMonitor();assert.equal(calls,0);
+p.cfg.monitor_enabled=true;p.tab='Anlagenüberwachung';p.render();await p.refreshMonitor();assert.equal(calls,1);
+for(const label of ['Sensorprüfung','PV-Ertragsüberwachung','Speicher- und Wechselrichterstatus','Prüfhinweis','unter der eingestellten Reserve','&lt;script&gt;'])assert(root.innerHTML.includes(label),label);
+await p.refreshMonitor();assert.equal(calls,1);
+p.cfg.hidden_sections=['Sensorprüfung','PV-Ertragsüberwachung','Speicher- und Wechselrichterstatus'];p.render();assert(root.innerHTML.includes('Alle Überwachungsbereiche'));await p.refreshMonitor(true);assert.equal(calls,1);
+p.tab='Einstellungen';p.bindSettings=()=>{};p.render();assert(root.innerHTML.includes('monitor_enabled'));assert(root.innerHTML.includes('monitor_inverter'));
+console.log('Monitor UI: optional menu, lazy requests, escaping and data display passed.');
