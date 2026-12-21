@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();p.cfg={timezone:'Europe/Vienna',chart_style:'line',charts:[],chart_sizes:{},overview_order:[],hidden_sections:[]};
+p.tab='Statistik';p._h={states:{},callWS:async(msg)=>{assert.equal(msg.type,'bamlabs_energy_manager/history');return {source:'HA-Recorder und lokales Archiv',missing:{feed:'Gesamtzähler fehlt'},rows:[{label:'2026-12-20',grid:5,charge:3,discharge:2}]}}};p.render=()=>{};
+await p.refreshHistory();
+const html=p.history();
+assert(html.includes('HA-Recorder und lokales Archiv'));assert(html.includes('Einspeisung: Gesamtzähler fehlt'));assert(html.includes('Netzbezug / Einspeisung'));assert(html.includes('Speicher Laden / Entladen'));assert(html.includes('history-refresh'));
+assert.equal(p.historyRows[0].grid,5);
+console.log('History UI: recorder values and sensor diagnostics passed.');

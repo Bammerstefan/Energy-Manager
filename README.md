@@ -185,3 +185,10 @@ Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stat
 - Datenbasis: vorhandene lokale Archive und optional Home-Assistant-Recorder (bestehende Option in Tarife). Aktuelle Zählerzuordnungen in Wh/kWh sind erforderlich. Historische lokale Archive können ältere Zählerzuordnungen enthalten. Recorder-Intervalle haben Vorrang. Wh-Import des Verbrauchsarchivs wird jetzt in kWh umgerechnet; nicht eindeutig normalisierte ältere Wh-Verbrauchswerte werden in der neuen Bilanz nicht verwendet.
 - Drei neue Bereiche separat ein-/ausblendbar unter Einstellungen > Dashboard. Nur im Statistik-Tab geladen, fünf Minuten UI-Cache; Recorder-Abfrage für gleichen Zeitraum bis 30 Minuten gecacht. Keine neue Datenbank und keine automatischen Schaltbefehle.
 - 27 Python- und vier JavaScript-Tests bestanden. Live-Test auf Home Assistant ausstehend. Bestehende Integration nicht löschen; wie üblich HACS-Update, Neustart und Browser-Refresh.
+
+## v3.7.1 – Historische Netz- und Speicherdiagramme
+- Historische Energiedaten greifen für Netzbezug, Einspeisung, Speicherladung und Speicherentladung auf vorhandene stündliche Recorder-Zählerstatistik zurück, sofern die zugehörigen Gesamtzähler (Wh/kWh) unter Sensoren zugeordnet und die Recorder-Auswertung unter Tarife aktiviert sind.
+- Der Recorder hat je vollständig gemessener Stunde Vorrang vor dem lokalen Archiv. Keine Doppelzählung, keine künstlichen Nullen, keine Berechnung aus Momentanleistung. Lücken bleiben leer; angefangene Kalendertage sind Teiltage.
+- Anzeige der verwendeten Datenquelle, Hinweise bei fehlenden oder mehrfach zugeordneten Zählern und Aktualisieren-Schaltfläche. Einstellungen werden nach dem Speichern neu geladen. Abfrage asynchron, Zwischenspeicher bis 30 Minuten für gleiche Zeitfenster.
+- Keine Änderung an bestehenden Sensorzuordnungen oder Schaltautomatiken.
+- 30 Python-Tests und fünf JavaScript-Funktionstests bestanden. Live-Test nach Installation erforderlich.

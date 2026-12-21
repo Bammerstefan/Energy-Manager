@@ -16,6 +16,7 @@ from .tariffs import prices_for
 from .planning import plan_consumers
 from .control import Control
 from .history import EnergyHistory
+from .history_view import history_view, FLOW_FIELDS
 from .heating import Heating
 from .heating_advisor import heating_advice
 from .energy_balance import balance, period, SECTIONS, SOURCES
@@ -409,7 +410,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.7.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.7.1', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -457,34 +458,61 @@ def ws_export(hass,connection,msg):
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/history','days':vol.In([1,7,30,90,365,730])})
 @websocket_api.require_admin
-@callback
-def ws_history(hass, connection, msg):
-    from zoneinfo import ZoneInfo
+@websocket_api.async_response
+async def ws_history(hass, connection, msg):
+    import asyncio
+    from homeassistant.helpers.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
     entries=hass.config_entries.async_entries(DOMAIN)
     w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
-    if not w: return connection.send_result(msg['id'], [])
-    cutoff=datetime.now(timezone.utc).timestamp()-msg['days']*86400
-    tz=ZoneInfo(w.c['timezone']); hourly=msg['days']==1
-    buckets={}
-    for rows, fields in [(w.learning.data.get('rows',[]), [('p','forecast'),('a','pv')]),(w.consumption.data.get('rows',[]), [('a','load')])]:
-        for r in rows:
-            if r['t']<cutoff: continue
-            d=datetime.fromtimestamp(r['t'],tz)
-            key=str(r['t']) if hourly else d.date().isoformat()
-            b=buckets.setdefault(key,{'label':d.strftime('%H:%M %z') if hourly else key})
-            for src,dst in fields:
-                if r.get(src) is not None:
-                    b[dst]=round(b.get(dst,0)+r[src],3)
-                    b[dst+'_count']=b.get(dst+'_count',0)+1
-    for r in w.history.rows:
-        if r['t']<cutoff: continue
-        d=datetime.fromtimestamp(r['t'],tz)
-        key=str(r['t']) if hourly else d.date().isoformat()
-        b=buckets.setdefault(key,{'label':d.strftime('%H:%M %z') if hourly else key})
-        for field in ('grid','feed','charge','discharge'):
-            if field in r: b[field]=round(b.get(field,0)+r[field],3)
-        if 'soc' in r: b['soc']=r['soc']
-    connection.send_result(msg['id'],[buckets[k] for k in sorted(buckets)])
+    if not w or not all(hasattr(w,k) for k in ('history','learning','consumption')):
+        return connection.send_error(msg['id'],'not_ready','Historie noch nicht verfügbar')
+    cfg=dict(w.c)
+    now=datetime.now(timezone.utc)
+    end=int(now.timestamp())//3600*3600
+    start=end-msg['days']*86400
+    sources={}; missing={}
+    for k in FLOW_FIELDS:
+        entity=cfg.get(k+'_total')
+        state=hass.states.get(entity) if entity else None
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        if unit in ('Wh','kWh'):
+            sources[k]=(entity,unit)
+        else:
+            missing[k]='Gesamtzähler fehlt oder Einheit ist nicht Wh/kWh'
+    # Do not use the same physical counter for two flows.
+    duplicates={v[0] for v in sources.values() if sum(x[0]==v[0] for x in sources.values())>1}
+    for k in list(sources):
+        if sources[k][0] in duplicates:
+            missing[k]='Gesamtzähler mehrfach zugeordnet'
+            del sources[k]
+    recorder={}; note='Nur lokales Archiv'
+    if cfg.get('finance_recorder',True) and sources:
+        if not hasattr(w,'history_view_lock'): w.history_view_lock=asyncio.Lock()
+        async with w.history_view_lock:
+            key=(tuple(sources.items()),start,end)
+            cache=getattr(w,'history_view_cache',None)
+            if cache and cache[0]==key and now.timestamp()-cache[1]<1800:
+                recorder=cache[2]
+            else:
+                try:
+                    raw=await get_instance(hass).async_add_executor_job(
+                        statistics_during_period,hass,datetime.fromtimestamp(start-3600,timezone.utc),
+                        datetime.fromtimestamp(end,timezone.utc),{x[0] for x in sources.values()},'hour',None,{'sum'})
+                    for entity,unit in sources.values():
+                        state=hass.states.get(entity)
+                        if not state or state.attributes.get('unit_of_measurement')!=unit: raise ValueError('Einheit geändert')
+                    recorder=await hass.async_add_executor_job(counter_rows,raw,sources,start,end)
+                    w.history_view_cache=(key,now.timestamp(),recorder)
+                except Exception:
+                    note='Recorder nicht verfügbar; nur lokales Archiv'
+            if recorder: note='HA-Recorder und lokales Archiv'
+            elif note=='Nur lokales Archiv': note='Keine Recorder-Zählerdifferenzen verfügbar; nur lokales Archiv'
+    elif not cfg.get('finance_recorder',True):
+        note='Recorder-Auswertung deaktiviert; nur lokales Archiv'
+    local=[{k:v for k,v in r.items() if k not in missing} for r in w.history.rows]
+    rows=await hass.async_add_executor_job(history_view,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),local,recorder,start,end,cfg['timezone'],msg['days']==1)
+    connection.send_result(msg['id'],{'rows':rows,'source':note,'missing':missing})
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/reports','period':vol.In(['day','month','year'])})
 @websocket_api.require_admin
