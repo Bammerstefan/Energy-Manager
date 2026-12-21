@@ -5,6 +5,7 @@ from .weather import Weather
 from .learning import Learning
 from .learning_analysis import analyze
 from .battery_outlook import outlook
+from .finance import finance, counter_rows
 from .cockpit import cockpit
 from .consumption import Consumption
 from .simulation import simulate
@@ -111,6 +112,10 @@ async def ws_save(hass, connection, msg):
         out['health_enabled']=bool(c.get('health_enabled',False))
         out['optimizer_enabled']=bool(c.get('optimizer_enabled',False))
         out['storage_grid_sim']=bool(c.get('storage_grid_sim',False))
+        for k,lo,hi in [('finance_reference_price',-1,100),('finance_fixed_monthly',0,100000),('finance_investment',0,10000000),('finance_annual_running',0,1000000)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        if -1 < out['finance_reference_price'] < 0: raise ValueError('Referenzpreis: -1 oder mindestens 0')
+        out['finance_recorder']=bool(c.get('finance_recorder',True))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
         out['tariff_entity']=str(c.get('tariff_entity',''))
@@ -226,6 +231,59 @@ async def ws_arm(hass,connection,msg):
     await w.control.arm(msg['enabled'])
     connection.send_result(msg['id'],w.control.status())
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/finance'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_finance(hass, connection, msg):
+    from zoneinfo import ZoneInfo
+    from homeassistant.helpers.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
+    import asyncio
+    entries = hass.config_entries.async_entries(DOMAIN)
+    w = hass.data.get(DOMAIN, {}).get(entries[0].entry_id) if entries else None
+    if not w or not all(hasattr(w,k) for k in ('learning','consumption','history')):
+        return connection.send_error(msg['id'],'not_ready','Finanzdaten noch nicht verfügbar')
+    if all(k in w.c.get('hidden_sections',[]) for k in ('Energie-Finanzmanager','Stromrechnungsprognose','PV-Amortisation')):
+        return connection.send_result(msg['id'],{})
+    now=datetime.now(timezone.utc)
+    tz=ZoneInfo(w.c['timezone'])
+    local=now.astimezone(tz)
+    start=datetime(local.year-2,local.month,1,tzinfo=tz)
+    end=int(now.timestamp())//3600*3600
+    sources={}
+    for key,config_key in [('pv','yield_total'),('load','load_total'),('grid','grid_total'),('feed','feed_total')]:
+        entity=w.c.get(config_key)
+        state=hass.states.get(entity) if entity else None
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        if unit in ('Wh','kWh'): sources[key]=(entity,unit)
+    # Backfill energy only. Never assign today's tariff to old invoices.
+    recorder={}; note='Nur lokales Archiv'
+    if w.c.get('finance_recorder',True) and sources:
+        if not hasattr(w,'finance_lock'): w.finance_lock=asyncio.Lock()
+        async with w.finance_lock:
+            key=(tuple(sources.items()),int(start.timestamp()))
+            cache=getattr(w,'finance_cache',None)
+            if cache and cache[0]==key and now.timestamp()-cache[1]<1800:
+                recorder=cache[2];note='Recorder und lokales Archiv' if recorder else 'Keine Recorder-Zählerdifferenzen verfügbar'
+            else:
+                try:
+                    raw=await get_instance(hass).async_add_executor_job(
+                        statistics_during_period,hass,datetime.fromtimestamp(start.timestamp()-3600,timezone.utc),
+                        datetime.fromtimestamp(end,timezone.utc),{x[0] for x in sources.values()},'hour',None,{'sum'})
+                    for entity,unit in sources.values():
+                        state=hass.states.get(entity)
+                        if not state or state.attributes.get('unit_of_measurement')!=unit:
+                            raise ValueError('Sensoreinheit geändert')
+                    recorder=await hass.async_add_executor_job(counter_rows,raw,sources,int(start.timestamp()),end)
+                    w.finance_cache=(key,now.timestamp(),recorder)
+                    note='Recorder und lokales Archiv' if recorder else 'Keine Recorder-Zählerdifferenzen verfügbar'
+                except Exception:
+                    note='Recorder nicht verfügbar; nur lokales Archiv'
+    result=await hass.async_add_executor_job(finance,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),recorder,w.c,now)
+    result['source']=note
+    connection.send_result(msg['id'],result)
+
+
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
     websocket_api.async_register_command(hass, ws_history)
@@ -238,6 +296,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_reports)
+    websocket_api.async_register_command(hass, ws_finance)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -267,7 +326,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.4.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.5.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

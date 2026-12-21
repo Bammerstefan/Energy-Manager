@@ -152,3 +152,18 @@ Tests: `python -m unittest discover -s tests -v`.
 - Verbraucheranalyse und Stand-by-Analyse einzeln ausblendbar unter Einstellungen → Dashboard → Detailbereiche. Bestehende Schaltvorschläge zeigen zusätzlich die konfigurierte Priorität; die Planungs- und Steuerungslogik bleibt unverändert. Lern-, Batterie- und Prognosefunktionen bleiben unverändert.
 - Tests: `python -m unittest discover -s tests -v` und `node tests/test_consumer_stats.mjs`.
 
+
+## 3.5.0 – Energie-Finanzmanager
+
+Neue Bereiche im Tab **Berichte**, getrennt ein-/ausblendbar unter Einstellungen → Dashboard → Detailbereiche:
+
+- **Energie-Finanzmanager:** archivierte variable Bezugskosten und Einspeiseerlöse aus den Messstunden mit zum damaligen Zeitpunkt verfügbaren Tarifen. Der Netto-Saldo wird nur auf tatsächlich identischen Stunden berechnet. Monats- und Jahresvergleich mit separater Datenabdeckung je Kennzahl. Keine rückwirkende Zuordnung heutiger Preise zu historischen Rechnungen.
+- **Referenzszenario PV/Speicher:** vermiedene Bezugskosten = (gemessener Hausverbrauch − gemessener Netzbezug) × eingetragener Referenzpreis auf gemeinsamen Stunden. Rechnerischer Gesamtnutzen zusätzlich inklusive gemessener Einspeisung × eingetragener Einspeisepreis. Negative Werte sind möglich, etwa bei Netzladung. Die Berechnung ist ein hypothetischer Vergleich bei gleichem Verbrauch, keine tatsächliche Ersparnis oder Renditegarantie.
+- **Monatsrechnung:** Hochrechnung auf die vollständigen Stunden des aktuellen Kalendermonats aus mindestens sieben vollständig erfassten vergangenen Kalendertagen und mindestens 80 % Abdeckung der vergangenen Monatstage. Vorrang archivierter Tarifwerte; ansonsten ausdrücklich gekennzeichnetes Referenzszenario. Strombezug und monatliche Fixkosten ergeben die geschätzte Rechnung; Einspeiseerlös separat und rechnerischer Saldo. Keine Wetter-/Tarifprognose. Nur eingetragene Kosten sind enthalten; Teilbeträge, Steuern, Rabatte oder andere Rechnungspositionen werden nicht automatisch berücksichtigt.
+- **Amortisation:** Investitionskosten geteilt durch positiven Jahresnutzen abzüglich jährlich eingegebener Anlagenkosten, nur aus den letzten zwölf vollständig erfassten abgeschlossenen Kalendermonaten im Referenzszenario. Ohne ausreichende Daten oder Investitionskosten kein Ergebnis. Keine Finanzierung, Alterung, Abzinsung oder künftige Tarifänderungen berücksichtigt.
+- **Einstellungen → Tarife → Finanzmanager:** Referenzpreis (-1 = eingestellter Bezugspreis), monatliche Fixkosten, Investitionskosten und jährliche laufende Anlagenkosten, Recorder-Ergänzung (optional, standardmäßig aktiv).
+- Historische Energie-Zählerdaten ergänzend aus dem Recorder für die letzten 24 abgeschlossenen Kalendermonate und den aktuellen Monat. Nur benachbarte, nicht negative Stundendifferenzen; Währungswerte werden damit nicht rückwirkend ergänzt. Bestehende Archivwerte bleiben erhalten; bei PV-/Hausenergie wird vorhandener Recorder bevorzugt, bei archiviertem Netzbezug/Einspeisung bleibt der zugehörige alte Tarifwert mit dem ursprünglichen Messwert gepaart. Bei Sensorwechseln die historische Vergleichbarkeit prüfen. Fehlende Messstunden werden nicht als null ergänzt. Gemessene Null-Energie hat variable Kosten von null.
+- Neue Finanzabfrage nur bei geöffnetem Berichte-Tab, Browser-Cache fünf Minuten, Recorder-Cache 30 Minuten. Bei fehlendem Recorder sind weiterhin lokale Archivwerte verfügbar. Keine zusätzliche Abfrage in der Live-Übersicht.
+- Bestehende Lern-, Prognose-, Speicher- und Verbrauchersteuerung unverändert.
+
+Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stats.mjs`, `node tests/test_finance_panel.mjs`.

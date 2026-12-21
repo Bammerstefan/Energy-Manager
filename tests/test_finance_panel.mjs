@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(fileURLToPath(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url)),'utf8'),ctx);
+const p=new Klass(),r={label:'2026-12',expected:500,counts:{grid:500,cost:500,feed:500,revenue:500},grid:200,feed:20,cost:60,revenue:2,net:58,net_hours:500,reference_hours:500,avoided:100,benefit:102};
+const data={as_of:1797850800,source:'Lokales Archiv',reference_price:.3,feed_price:.08,fixed_monthly:15,months:[{...r,label:'2026-11'},r],years:[{...r,label:'2025'},{...r,label:'2026'}],estimate:{mode:'reference',days:15,finished_days:20,cost:70,revenue:5,bill:85,net:80},payback:{investment:20000,annual_running:200,matched:8760,expected:8760,annual_benefit:2000,annual_net:1800,years:11.11}};
+p.cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,charts:[],chart_style:'line',overview_order:[],consumers:[],hidden_sections:[]};
+let calls=0;p._h={states:{},callWS:async(msg)=>{assert.equal(msg.type,'bamlabs_energy_manager/finance');calls++;return data}};
+p.weather={learning:{},smart_days:{},days:{},hours:{}};p.tab='Übersicht';p.render();await p.refreshFinance();assert.equal(calls,0);
+p.tab='Berichte';p.render();assert(root.innerHTML.includes('Finanzdaten werden geladen'));await p.refreshFinance();assert.equal(calls,1);
+for(const label of ['Energie-Finanzmanager','Jahresvergleich','Voraussichtliche Monatsrechnung','PV-Amortisation','Basis: heutiger Referenztarif','Rechnerische Amortisationsdauer'])assert(root.innerHTML.includes(label),label);
+assert(!root.innerHTML.includes('NaN'));await p.refreshFinance();assert.equal(calls,1);
+p.cfg.hidden_sections=['Energie-Finanzmanager'];p.render();assert(!root.innerHTML.includes('Jahresvergleich'));assert(root.innerHTML.includes('Voraussichtliche Monatsrechnung'));
+p.cfg.hidden_sections.push('Stromrechnungsprognose','PV-Amortisation');p.render();assert(!root.innerHTML.includes('PV-Amortisation'));await p.refreshFinance(true);assert.equal(calls,1);
+console.log('Finance UI: optional sections, lazy request, cache and calculations display passed.');

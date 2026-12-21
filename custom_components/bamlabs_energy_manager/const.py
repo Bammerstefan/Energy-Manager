@@ -23,3 +23,5 @@ DEFAULTS.update(notify_enabled=False, notify_low_pv=False, notify_low_soc=False,
 DEFAULTS.update(season_enabled=False, season_mode='auto', comparison_enabled=False, goals_enabled=False, goal_load=500.0, goal_cost=100.0, goal_autarky=70.0, overview_order=['live','forecast','season','goals'])
 
 DEFAULTS.update(health_enabled=False)
+
+DEFAULTS.update(finance_reference_price=-1.0, finance_fixed_monthly=0.0, finance_investment=0.0, finance_annual_running=0.0, finance_recorder=True)
