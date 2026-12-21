@@ -142,3 +142,13 @@ Im Tab **Speicher** stehen zwei neue, unabhängig ausblendbare Bereiche zur Verf
 - Rein informativ: Keine Veränderung der eingestellten Mindestreserve, Wechselrichterparameter oder Schaltbefehle. Bisherige Solarprognosen, Lernanalyse, Simulation und Steuerung bleiben unverändert.
 
 Tests: `python -m unittest discover -s tests -v`.
+
+## 3.4.0 – Intelligenter Verbrauchermanager
+
+- Unter **Einstellungen → Verbraucher** lassen sich je Gerät optional ein Leistungssensor (W/kW), ein Energie-Gesamtzähler (Wh/kWh) und die individuelle Stand-by-Schwelle (Standard 10 W, 0 W deaktiviert) zuordnen. Die bisherige Verbraucher-/Schaltentität sowie manuell konfigurierte Leistung und Priorität bleiben unabhängig davon erhalten. Ist die Verbraucherentität selbst ein geeigneter Sensor, wird sie ohne zusätzliche Zuordnung verwendet.
+- Im Tab **Verbraucher**: aktuelle Leistung, Verbrauch der vergangenen 7 oder 30 Tage (abgeschlossene Stunden), Messabdeckung, Spitzenleistung, bestehende Priorität und Tagesdiagramm pro Gerät. Bei vorhandenen Zählerstatistiken werden nur Differenzen benachbarter Stunden-Summen verwendet. Negative Differenzen und Lücken werden nicht aufgefüllt. Falls keine solchen Zählerwerte vorhanden sind, werden verfügbare stündliche Leistungsmittel als ausdrücklich gekennzeichnete Schätzung verwendet. Nur vollständig erfasste Zähler werden im Geräte-Ranking berücksichtigt, identische Zähler werden im Ranking nicht doppelt berücksichtigt. Überlappende Messkreise nicht addieren.
+- **Stand-by-Verdacht:** Abschnitte mit mindestens drei aufeinanderfolgenden Stunden, deren gemessene Minima positiv sind und Maxima die konfigurierten Wattgrenzen nicht überschreiten. Stunden und aus den Mittelwerten geschätzte Energie; keine sichere Erkennung des tatsächlichen Gerätemodus. Kleine aktiv arbeitende Geräte können dieselben Werte aufweisen. Keine automatische Abschaltung.
+- **Datenquelle:** Home Assistant Recorder-Langzeitstatistik über dessen vorhandenen WebSocket-Befehl, in der jeweiligen Sensor-Anzeigeeinheit. Geeignete Sensoren benötigen Recorder-Statistiken; bei fehlender Historie bleibt die Anzeige leer. Nur bei geöffnetem Verbraucher-Tab Abfrage für den gewählten Zeitraum, in Gruppen bis 40 Sensoren und mit 15 Minuten Browser-Cache; manuell aktualisierbar. Der neue Vergleich wird nicht auf der Übersicht abgefragt.
+- Verbraucheranalyse und Stand-by-Analyse einzeln ausblendbar unter Einstellungen → Dashboard → Detailbereiche. Bestehende Schaltvorschläge zeigen zusätzlich die konfigurierte Priorität; die Planungs- und Steuerungslogik bleibt unverändert. Lern-, Batterie- und Prognosefunktionen bleiben unverändert.
+- Tests: `python -m unittest discover -s tests -v` und `node tests/test_consumer_stats.mjs`.
+

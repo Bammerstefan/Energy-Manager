@@ -69,9 +69,15 @@ async def ws_save(hass, connection, msg):
         from zoneinfo import ZoneInfo
         ZoneInfo(c['timezone']); out['timezone']=c['timezone']
         out['planes']=vol.Schema([{'kwp':vol.All(vol.Coerce(float),vol.Range(min=0,max=100000)),'azimuth':vol.All(vol.Coerce(float),vol.Range(min=-180,max=180)),'tilt':vol.All(vol.Coerce(float),vol.Range(min=0,max=90))}])(c['planes'])
-        out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
+        out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('power_entity',default=''):str,vol.Optional('energy_entity',default=''):str,vol.Optional('standby_w',default=10):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
         for x in out['consumers']:
             if not hass.states.get(x['entity']): raise ValueError('Verbraucher fehlt')
+            for key, units in [('power_entity', ('W', 'kW')), ('energy_entity', ('Wh', 'kWh'))]:
+                entity = x[key]
+                if not entity: continue
+                measurement = hass.states.get(entity)
+                if not entity.startswith('sensor.') or measurement is None or measurement.attributes.get('unit_of_measurement') not in units:
+                    raise ValueError('Ungültiger Messsensor (' + x['name'] + '): ' + key)
             if x['automatic'] and (not x['entity'].startswith('switch.') or x['entity']==out['heater'] or not x['flexible'] or x['kw']<=0 or x['max_minutes']<x['minutes'] or x['end_hour']<=x['start_hour']): raise ValueError('Ungültige Automatikfreigabe')
         if len({x['entity'] for x in out['consumers']})!=len(out['consumers']): raise ValueError('Doppelte Verbraucher')
         for k in ('brand','heater_type','heat_distribution'): out[k]=str(c.get(k,''))[:100]
@@ -261,7 +267,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.3.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.4.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
