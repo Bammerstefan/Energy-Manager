@@ -130,3 +130,15 @@ Im Tab **Lernzentrum** stehen zwei neue, unabhängig ausblendbare Bereiche zur V
 - Geräte-Versionsanzeige auf 3.2.0 aktualisiert.
 
 Die reinen Python-Tests können mit `python -m unittest discover -s tests -v` ausgeführt werden.
+
+## 3.3.0 – Intelligenter Batteriespeicher
+
+Im Tab **Speicher** stehen zwei neue, unabhängig ausblendbare Bereiche zur Verfügung:
+
+- **Speicherausblick:** ca. 48 Stunden ab aktuellem SOC mit PV- und Hausverbrauchsprognose. Die angebrochene Stunde wird zeitanteilig berücksichtigt; Lade-/Entladeleistung, eingestellte SOC-Grenzen und Wirkungsgrad begrenzen den Energiefluss. Erster erwarteter Zeitpunkt für die Mindestreserve, Ladegrenze und Netzbezug; Restlaufzeit bis zur Mindestreserve. Neben dem Basisverlauf wird ein vorsichtiger PV-Verlauf gezeigt (historische Tagesuntergrenze, sofern vorhanden; sonst 25 % PV-Abschlag). Die Zeitpunkte sind Schätzungen unter stündlich gleichmäßigem Verbrauch/Ertrag, keine garantierten Laufzeiten. Prognoselücken beenden den Ausblick.
+- **Wetterreserve:** empfohlener Start-SOC für morgen 00:00 Uhr (Ortszeit) unter vorsichtiger PV-Prognose. Rückwärtsrechnung für den gesamten morgigen Tag mit Leistungs- und Kapazitätsgrenzen, Wirkungsgrad und unveränderter Mindestreserve; bei unmöglicher vollständiger Versorgung werden Kapazitäts-/Leistungsgrenzen angezeigt. Vergleich mit dem vorsichtig prognostizierten SOC um Mitternacht, sofern verfügbar. Sommer-/Winterzeit in der Anlagenzeitzone wird berücksichtigt. Keine Annahme automatischer Netzladung.
+- Warnhinweise bei voraussichtlichem Netzbezug oder Erreichen der Reserve; als Hinweise im Speicher-Tab, kein neuer Push-Versand und keine Änderung der bisherigen Benachrichtigungen.
+- Beide Ansichten lassen sich unter Einstellungen → Dashboard → Detailbereiche unabhängig voneinander ein-/ausblenden. Die Abfrage erfolgt nur im Speicher-Tab, höchstens einmal pro Minute (außer manueller Aktualisierung).
+- Rein informativ: Keine Veränderung der eingestellten Mindestreserve, Wechselrichterparameter oder Schaltbefehle. Bisherige Solarprognosen, Lernanalyse, Simulation und Steuerung bleiben unverändert.
+
+Tests: `python -m unittest discover -s tests -v`.

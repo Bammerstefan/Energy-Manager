@@ -4,6 +4,7 @@ from .const import ENTITY_KEYS
 from .weather import Weather
 from .learning import Learning
 from .learning_analysis import analyze
+from .battery_outlook import outlook
 from .cockpit import cockpit
 from .consumption import Consumption
 from .simulation import simulate
@@ -182,6 +183,33 @@ async def ws_learning_analysis(hass, connection, msg):
     connection.send_result(msg['id'], result)
 
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/battery_outlook'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_battery_outlook(hass, connection, msg):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    w = hass.data.get(DOMAIN, {}).get(entries[0].entry_id) if entries else None
+    if not w or not hasattr(w, 'consumption') or not hasattr(w, 'confidence'):
+        return connection.send_error(msg['id'], 'not_ready', 'Speicherprognose noch nicht verfügbar')
+    hidden = w.c.get('hidden_sections', [])
+    a, b = 'Speicherausblick' not in hidden, 'Wetterreserve' not in hidden
+    if not (a or b):
+        return connection.send_result(msg['id'], {})
+    now = datetime.now(timezone.utc)
+    state = hass.states.get(w.c['soc']) if w.c.get('soc') else None
+    try:
+        soc = float(state.state) if state and state.attributes.get('unit_of_measurement') == '%' else None
+    except (ValueError, TypeError):
+        soc = None
+    pred = getattr(w, 'prediction', None)
+    hours, days = (pred[0], pred[1]) if pred else ({}, {})
+    loads = w.consumption.summary()['hourly']
+    bounds = w.confidence.summary(days, now)
+    result = await hass.async_add_executor_job(
+        outlook, hours, loads, bounds, w.c, soc, now, bool(w.data.get('stale')), a, b)
+    connection.send_result(msg['id'], result)
+
+
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -199,6 +227,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_weather)
     websocket_api.async_register_command(hass, ws_learning_analysis)
+    websocket_api.async_register_command(hass, ws_battery_outlook)
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
@@ -232,7 +261,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.2.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.3.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
