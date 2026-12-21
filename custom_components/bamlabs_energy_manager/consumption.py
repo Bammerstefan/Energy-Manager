@@ -53,6 +53,11 @@ class Consumption:
                 if hasattr(stamp, "timestamp"):
                     stamp=int(stamp.timestamp())
                 else:
+                    stamp=float(stamp)
+                    # Home Assistant recorder statistics can expose Unix
+                    # timestamps in milliseconds; Store uses seconds.
+                    if stamp > 100_000_000_000:
+                        stamp /= 1000
                     stamp=int(stamp)
                 amount=float(amount)
             except (TypeError,ValueError,OverflowError,OSError):
