@@ -117,3 +117,16 @@ Calendar-date forecast mapping, local timezone requests, complete hourly day val
 - 24-Stunden-Minikurven werden je Historienantwort einmal aufbereitet; beim erneuten Öffnen wird eine bis zu fünf Minuten alte Historienantwort wiederverwendet.
 - Nur angezeigte Prognosediagramme werden berechnet; Sonnenstunden und Zahlenformatierung werden zwischengespeichert. Wetterabfragen überlappen sich nicht.
 - Prognose-, Simulations-, Lern- und Steuerungslogik unverändert gegenüber 3.1.6.
+
+## 3.2.0 – Intelligentes Lernzentrum
+
+Im Tab **Lernzentrum** stehen zwei neue, unabhängig ausblendbare Bereiche zur Verfügung:
+
+- **Lernanalyse:** Anzahl unterschiedlicher lokaler Lerntage (mindestens eine abgeschlossene PV-Messstunde ab 0,2 kWh Rohprognose), erfasste Stunden, erster/letzter Lerntag und gemeinsame Vergleichstage. Daten stammen aus dem vorhandenen lokalen Lernarchiv, nicht aus nachträglich angepassten Prognosen.
+- **Prognosequalität:** 7, 30 oder 90 lokale Kalendertage einschließlich heute. Vergleich von archivierter Roh- und Lernprognose ausschließlich auf identischen Stunden. Qualitätswert = max(0, 100 − WAPE); WAPE = Summe absoluter Fehler / Summe gemessener Erträge × 100. Bei null gemessenem Gesamtertrag kein Prozentwert. Fehlerverbesserung = (Rohfehler − Lernfehler) / Rohfehler × 100; bei Rohfehler null nicht definiert. Negative Verbesserung steht für Verschlechterung. Tagesdiagramme summieren nur gemeinsame Messstunden (keine Hochrechnung); fehlende Tage sind Lücken. Keine Aussage über die Wahrscheinlichkeit einer zukünftigen Prognose.
+- **Verbrauchsmuster:** medianer und mittlerer gemessener Verbrauch pro Ortsstunde, getrennt nach Montag–Freitag und Samstag–Sonntag; mindestens drei unterschiedliche Messtage pro Uhrzeit. Spitzen und niedrigste typische Stunde, Abdeckungstabelle. Doppelte Sommer-/Winterzeitstunden zählen als ein Messtag. Keine identifizierten Einzelgeräte und keine automatischen Schaltbefehle.
+- Beide neuen Bereiche werden erst beim Öffnen des Lernzentrums über einen eigenen administrativen WebSocket-Befehl abgefragt und fünf Minuten im Browser zwischengespeichert. Sie können unter Einstellungen → Dashboard → Detailbereiche unabhängig voneinander deaktiviert werden; ausgeblendete Analysen werden serverseitig nicht berechnet.
+- Bestehendes Lernarchiv, automatische Modellwahl, Prognosen, Simulation, Verbrauchersteuerung und Live-Optimierung aus 3.1.7 bleiben erhalten. Keine neue Modelltrainingslogik und keine Migration der gespeicherten Daten.
+- Geräte-Versionsanzeige auf 3.2.0 aktualisiert.
+
+Die reinen Python-Tests können mit `python -m unittest discover -s tests -v` ausgeführt werden.

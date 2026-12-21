@@ -3,6 +3,7 @@ import voluptuous as vol
 from .const import ENTITY_KEYS
 from .weather import Weather
 from .learning import Learning
+from .learning_analysis import analyze
 from .cockpit import cockpit
 from .consumption import Consumption
 from .simulation import simulate
@@ -163,6 +164,24 @@ async def ws_weather(hass,connection,msg):
     details=await hass.async_add_executor_job(cockpit,list(w.learning.data.get('rows',[])),hours,live,plan,w.c['timezone'],datetime.now(timezone.utc))
     connection.send_result(msg['id'],{**w.data,'cockpit':details,'health':health(w.learning.data.get('rows',[]),w.consumption.data.get('rows',[]),w.history.rows,w.c) if w.c.get('health_enabled') else {},'seasonal':await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),w.c),'decisions':w.decisions.summary(),'notifications':w.notifications.summary(),'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/learning_analysis'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_learning_analysis(hass, connection, msg):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    w = hass.data.get(DOMAIN, {}).get(entries[0].entry_id) if entries else None
+    if not w or not hasattr(w, 'learning') or not hasattr(w, 'consumption'):
+        return connection.send_error(msg['id'], 'not_ready', 'Lernarchiv noch nicht verfügbar')
+    hidden = w.c.get('hidden_sections', [])
+    pv_enabled = 'Lernanalyse' not in hidden
+    load_enabled = 'Verbrauchsmuster' not in hidden
+    result = await hass.async_add_executor_job(
+        analyze, list(w.learning.data.get('rows', [])) if pv_enabled else [],
+        list(w.consumption.data.get('rows', [])) if load_enabled else [],
+        w.c['timezone'], datetime.now(timezone.utc), pv_enabled, load_enabled)
+    connection.send_result(msg['id'], result)
+
+
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/arm','enabled':bool})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -179,6 +198,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_config)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_weather)
+    websocket_api.async_register_command(hass, ws_learning_analysis)
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
@@ -212,7 +232,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.1.7', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.2.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
