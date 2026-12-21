@@ -1,0 +1,17 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass(),end=Math.floor(Date.now()/3600000)*3600,start=end-168*3600;
+const w={pv:100,load:150,grid:50,feed:10,autarky:66.7,matched:168,expected:168,counts:{pv:168,load:168,grid:168,feed:168},start:'2026-12-14',end:'2026-12-20',reference_cost:15};
+p.cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,price:.3,charts:[],chart_sizes:{},overview_order:[],hidden_sections:[],consumers:[{name:'Trockner',entity:'sensor.trockner_power',standby_w:10,flexible:true}],planes:[]};
+let calls=0;p._h={states:{'sensor.trockner_power':{attributes:{unit_of_measurement:'W'}}},callWS:async(msg)=>{calls++;if(msg.type==='bamlabs_energy_manager/savings')return {source:'HA-Recorder',week:{recent:w,prior:w,comparison:{load:0}},anomalies:{count:1,night:1,eligible:168,expected:168,rows:[{t:start,actual:3,baseline:1,extra:2,night:true}]},recommendations:{night:1},goals:[{name:'Verbrauch',actual:150,target:200,unit:'kWh',reached:true,complete:true,progress:75,direction:'max'}]};assert.equal(msg.type,'recorder/statistics_during_period');return {'sensor.trockner_power':Array.from({length:168},(_,i)=>({start:(start+i*3600)*1000,end:(start+(i+1)*3600)*1000,mean:5,min:4,max:6}))}}};
+p.weather={learning:{},smart_days:{},days:{},hours:{},consumer_plan:[{entity:'sensor.trockner_power',start:end+7200,end:end+10800,energy:1}]};
+p.tab='Übersicht';await p.refreshSavings();await p.refreshSavingStandby();assert.equal(calls,0);
+p.tab='Energiesparcenter';p.render();await p.refreshSavings();await p.refreshSavingStandby();assert.equal(calls,2);
+for(const label of ['Sparempfehlungen','Stand-by-Kosten','Solar-Tagesplanung','Verbrauchsauffälligkeiten','Energie-Wochenbericht','Wöchentliche Sparziele','Erreicht','13,14','Trockner'])assert(root.innerHTML.includes(label),label);
+await p.refreshSavings();await p.refreshSavingStandby();assert.equal(calls,2);
+p.cfg.hidden_sections=['Sparempfehlungen','Stand-by-Kosten','Solar-Tagesplanung','Verbrauchsauffälligkeiten','Energie-Wochenbericht','Wöchentliche Sparziele'];p.render();assert(root.innerHTML.includes('Alle Bereiche des Energiesparcenters sind deaktiviert'));
+await p.refreshSavings(true);await p.refreshSavingStandby(true);assert.equal(calls,2);
+p.tab='Einstellungen';p.bindSettings=()=>{};p.render();assert(root.innerHTML.includes('saving_week_load'));assert(root.innerHTML.includes('Energiesparcenter'));
+console.log('Savings center UI: all sections, lazy requests, cache, weekly goals and cost scenario passed.');

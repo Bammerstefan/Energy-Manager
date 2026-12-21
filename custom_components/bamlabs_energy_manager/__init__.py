@@ -20,6 +20,7 @@ from .history_view import history_view, FLOW_FIELDS
 from .heating import Heating
 from .heating_advisor import heating_advice
 from .energy_balance import balance, period, SECTIONS, SOURCES
+from .savings import savings, window as saving_window, SECTIONS as SAVING_SECTIONS
 from .reports import report
 from .season import analytics
 from .health import health
@@ -122,6 +123,8 @@ async def ws_save(hass, connection, msg):
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
         out['pellet_entity']=str(c.get('pellet_entity','')).strip()
         if out['pellet_entity'] and not hass.states.get(out['pellet_entity']): raise ValueError('Ungültige Pelletsofen-Entität')
+        for k,hi in [('saving_week_load',1000000),('saving_week_cost',1000000),('saving_week_autarky',100)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=0,max=hi))(c.get(k,DEFAULTS[k]))
         out['finance_recorder']=bool(c.get('finance_recorder',True))
         out['legacy']=bool(c.get('legacy',False))
         out['dynamic_tariff']=bool(c.get('dynamic_tariff',False))
@@ -375,6 +378,57 @@ async def ws_energy_balance(hass,connection,msg):
     connection.send_result(msg['id'],result)
 
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/savings'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_savings(hass,connection,msg):
+    import asyncio
+    from homeassistant.helpers.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w or not all(hasattr(w,k) for k in ('learning','consumption','history')):
+        return connection.send_error(msg['id'],'not_ready','Energiesparcenter noch nicht verfügbar')
+    cfg=dict(w.c)
+    if all(k in cfg.get('hidden_sections',[]) for k in (SAVING_SECTIONS[0],*SAVING_SECTIONS[3:])):
+        return connection.send_result(msg['id'],{})
+    now=datetime.now(timezone.utc)
+    start,_,_,end=saving_window(now,cfg['timezone'])
+    sources={}
+    for k in ('pv','load','grid','feed'):
+        entity=cfg.get(SOURCES[k]);state=hass.states.get(entity) if entity else None
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        if unit in ('Wh','kWh'): sources[k]=(entity,unit)
+    duplicates={v[0] for v in sources.values() if sum(x[0]==v[0] for x in sources.values())>1}
+    sources={k:v for k,v in sources.items() if v[0] not in duplicates}
+    recorder={};note='Lokales Archiv'
+    if cfg.get('finance_recorder',True) and sources:
+        if not hasattr(w,'savings_lock'): w.savings_lock=asyncio.Lock()
+        async with w.savings_lock:
+            key=(tuple(sources.items()),start,end)
+            cache=getattr(w,'savings_cache',None)
+            if cache and cache[0]==key and now.timestamp()-cache[1]<1800:
+                recorder=cache[2]
+            else:
+                try:
+                    raw=await get_instance(hass).async_add_executor_job(
+                        statistics_during_period,hass,datetime.fromtimestamp(start-3600,timezone.utc),
+                        datetime.fromtimestamp(end,timezone.utc),{x[0] for x in sources.values()},'hour',None,{'sum'})
+                    for entity,unit in sources.values():
+                        state=hass.states.get(entity)
+                        if not state or state.attributes.get('unit_of_measurement')!=unit: raise ValueError('Einheit geändert')
+                    recorder=await hass.async_add_executor_job(counter_rows,raw,sources,start,end)
+                    w.savings_cache=(key,now.timestamp(),recorder)
+                except Exception:
+                    note='Recorder nicht verfügbar; lokales Archiv'
+            if recorder: note='HA-Recorder und lokales Archiv'
+    loads=list(w.consumption.data.get('rows',[]))
+    if sources.get('load',('',None))[1]=='Wh': loads=[r for r in loads if r.get('unit')=='kWh']
+    result=await hass.async_add_executor_job(savings,list(w.learning.data.get('rows',[])),loads,list(w.history.rows),recorder,cfg,now,list(sources))
+    result['source']=note
+    connection.send_result(msg['id'],result)
+
+
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths([StaticPathConfig('/bamlabs_energy_manager_static', str(Path(__file__).parent / 'frontend'), False)])
     websocket_api.async_register_command(hass, ws_history)
@@ -390,6 +444,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_finance)
     websocket_api.async_register_command(hass, ws_heating_advice)
     websocket_api.async_register_command(hass, ws_energy_balance)
+    websocket_api.async_register_command(hass, ws_savings)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -419,7 +474,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.7.2', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.8.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

@@ -199,3 +199,14 @@ Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stat
 - Amortisation zeigt den Nutzen auf Basis der tatsächlich vorhandenen gemeinsamen Messstunden und deren Abdeckung. Bei mindestens 90 Tagen an Messstunden und 25 % des Jahres zusätzlich eine separate lineare Rechenannahme für Jahresnutzen und Amortisationsdauer. Saison, Datenlücken und Wetter können die Hochrechnung stark verzerren. Der vollständige Jahreswert bleibt bis zur vollständigen Messabdeckung leer; keine Renditeprognose.
 - Aktualisierung und Berechnung im Hintergrund. Keine Änderung der Zählerzuordnung, Tarife oder Automatik.
 - 33 Python- und sechs JavaScript-Tests bestanden. Live-Test auf Home Assistant ausstehend.
+
+## v3.8.0 – Intelligentes Energiesparcenter
+- Eigener Menüpunkt **Energiesparcenter**. Sechs unabhängige Detailbereiche unter Einstellungen > Dashboard ein-/ausblendbar; der gesamte Menüpunkt kann ebenfalls ausgeblendet werden.
+- Sparempfehlungen auf Basis aktueller PV-/Hausleistung, Speicherreserve und erkannten Verbrauchsauffälligkeiten. Regelbasierte Hinweise, keine KI- oder Garantiebehauptung.
+- Stand-by-Kosten: vorhandene Leistungsstatistik der letzten 168 abgeschlossenen Stunden; mindestens drei aufeinanderfolgende Stunden mit positiven niedrigen Min-/Max-Werten je Geräteschwelle. Jahreskosten zum konfigurierten Referenztarif nur bei mindestens 80 % Abdeckung, linear hochgerechnet. Niedriglast ist kein Nachweis vermeidbaren Stand-by-Verbrauchs. Doppelte Leistungssensoren werden nicht mehrfach dargestellt.
+- Solar-Tagesplanung übernimmt die bestehende vorsichtige Verbraucherplanung (Speicherreserve, Priorität, Zeitfenster, Nennleistung), blendet abgelaufene Fenster und veraltete Prognosen aus. Keine zusätzlichen Schaltbefehle.
+- Verbrauchsauffälligkeiten: Vergleich der letzten sieben abgeschlossenen lokalen Tage mit den vorangegangenen 28 Tagen; Median je Uhrzeit und Werktag/Wochenende, mindestens fünf Referenzstunden, mindestens 50 % und 0,5 kWh Mehrverbrauch. Nacht 22–06 Uhr. Nicht wetter-/temperaturbereinigt, kein Fehlernachweis.
+- Energie-Wochenbericht im Menü, ohne automatische Zustellung: zwei abgeschlossene Siebentageszeiträume mit Datenabdeckung, nur bei vollständiger Abdeckung pro Messgröße Prozentvergleich. Bilanzielle Autarkie auf gemeinsamen Stunden; Kosten rein zum Referenztarif.
+- Wöchentliche Sparziele unter Einstellungen > Dashboard > Energiesparcenter: Hausverbrauch, Referenz-Netzbezugskosten und bilanzielle Autarkie. Standard 0 (deaktiviert), Zielstatus nur bei vollständiger Datengrundlage.
+- Neuer Endpunkt nur bei geöffnetem Energiesparcenter und aktivierten relevanten Bereichen; UI-Cache fünf Minuten, Recorder-Cache 30 Minuten, Stand-by-Cache 15 Minuten. Keine neue Datenbank oder Änderung der bisherigen Automatik.
+- Bestehende Einstellungen und Lernarchive bleiben erhalten. 38 Python-Tests und sieben JavaScript-Funktionstests bestanden; Live-Test auf Home Assistant ausstehend.
