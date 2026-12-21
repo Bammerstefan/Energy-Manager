@@ -24,6 +24,10 @@ class Consumption:
         entity=self.w.c.get('load_total')
         if not entity:
             return
+        state=self.hass.states.get(entity)
+        unit=state.attributes.get('unit_of_measurement') if state else None
+        if unit not in ('Wh','kWh'):
+            return
         start=datetime.now(timezone.utc)-timedelta(days=35)
         end=datetime.now(timezone.utc)
         try:
@@ -38,6 +42,9 @@ class Consumption:
                 {'change'},
             )
         except (ImportError, RuntimeError, ValueError, TypeError):
+            return
+        state=self.hass.states.get(entity)
+        if not state or state.attributes.get('unit_of_measurement')!=unit:
             return
         historical=stats.get(entity,[]) if isinstance(stats,dict) else []
         by_time={int(row['t']):row for row in self.data.get('rows',[]) if isinstance(row,dict) and 't' in row}
@@ -59,13 +66,13 @@ class Consumption:
                     if stamp > 100_000_000_000:
                         stamp /= 1000
                     stamp=int(stamp)
-                amount=float(amount)
+                amount=float(amount)/(1000 if unit=='Wh' else 1)
             except (TypeError,ValueError,OverflowError,OSError):
                 continue
             if stamp>=current_hour or amount<0 or not isfinite(amount):
                 continue
-            # Recorder statistics are in the entity's display unit (kWh here).
-            by_time[stamp]={'t':stamp,'a':round(amount,3),'temp':None}
+            # Convert the recorder counter's unit to canonical kWh.
+            by_time[stamp]={'t':stamp,'a':round(amount,3),'temp':None,'unit':'kWh'}
         self.data['rows']=sorted(by_time.values(),key=lambda row:row['t'])[-17520:]
         await self.store.async_save(self.data)
     def stop(self):
@@ -80,7 +87,7 @@ class Consumption:
     async def tick(self,now):
         t=int(now.timestamp())//3600*3600; v=self.total(); old=self.data.get('pending'); rows=self.data['rows']
         if old and old['t']==t-3600 and v is not None and v>=old['v']:
-            rows.append({'t':old['t'],'a':round(v-old['v'],3),'temp':old.get('temp')})
+            rows.append({'t':old['t'],'a':round(v-old['v'],3),'temp':old.get('temp'),'unit':'kWh'})
         self.data['rows']=rows[-17520:]
         self.data['pending']={'t':t,'v':v,'temp':self.w.data.get('hours',{}).get(str(t+3600),{}).get('temp')} if v is not None else None
         await self.store.async_save(self.data)
