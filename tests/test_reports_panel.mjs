@@ -1,0 +1,10 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();p.cfg={timezone:'Europe/Vienna',chart_style:'line',charts:[],chart_sizes:{},overview_order:[],hidden_sections:[]};p.tab='Berichte';
+p.render=()=>{};p._h={states:{},callWS:async()=>({rows:[{label:'2026-12',grid:12,feed:3,reference_cost:3.6,reference_revenue:.3,counts:{grid:12,feed:12,reference_cost:12,reference_revenue:12}}],source:'HA-Recorder und lokales Archiv',reference_price:.3,feed_price:.1})};
+await p.refreshReports();const html=p.reports();assert(html.includes('Bezugskosten (Referenz)'));assert(html.includes('Erlös (Referenz)'));assert(html.includes('HA-Recorder'));assert(html.includes('Kosten und Erlöse (Referenztarif)'));
+p.financeData={payback:{investment:30000,annual_running:100,matched:3815,expected:8760,observed_benefit:1526,scenario_benefit:3504,scenario_net:3404,scenario_years:8.81}};
+const pb=p.paybackPanel();assert(pb.includes('Vorläufiges Rechenbeispiel'));assert(pb.includes('Rechnerische Amortisationsdauer · Hochrechnung'));assert(pb.includes('Nutzen in erfassten Stunden'));
+console.log('Reports and separate payback scenario UI passed.');

@@ -162,8 +162,18 @@ def finance(pv, load, history, recorder, cfg, now):
     expected=sum(m["expected"] for m in trailing)
     matched=sum(m["reference_hours"] for m in trailing)
     payback={"investment":investment,"annual_running":running,"matched":matched,"expected":expected}
-    if expected and matched==expected:
+    if matched:
         benefit=sum(m.get("benefit",0) for m in trailing)
+        payback.update(observed_benefit=round(benefit,2),
+                       coverage=round(100*matched/expected,1) if expected else None)
+        # A separate, explicitly non-seasonal sensitivity scenario, never an actual annual result.
+        # Require at least 90 days of equivalent hours and 25% of the year.
+        if expected and matched<expected and matched>=max(90*24,expected*.25):
+            scenario=benefit*expected/matched
+            scenario_net=scenario-running
+            payback.update(scenario_benefit=round(scenario,2),scenario_net=round(scenario_net,2),
+                           scenario_years=round(investment/scenario_net,2) if investment>0 and scenario_net>0 else None)
+    if expected and matched==expected:
         net=benefit-running
         payback.update(annual_benefit=round(benefit,2),annual_net=round(net,2),
                        years=round(investment/net,2) if investment>0 and net>0 else None)

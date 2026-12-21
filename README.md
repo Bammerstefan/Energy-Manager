@@ -192,3 +192,10 @@ Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stat
 - Anzeige der verwendeten Datenquelle, Hinweise bei fehlenden oder mehrfach zugeordneten Zählern und Aktualisieren-Schaltfläche. Einstellungen werden nach dem Speichern neu geladen. Abfrage asynchron, Zwischenspeicher bis 30 Minuten für gleiche Zeitfenster.
 - Keine Änderung an bestehenden Sensorzuordnungen oder Schaltautomatiken.
 - 30 Python-Tests und fünf JavaScript-Funktionstests bestanden. Live-Test nach Installation erforderlich.
+
+## v3.7.2 – Energieberichte und Amortisation
+- Energieberichte beziehen die vorhandene Recorder-Zählerstatistik für PV, Hausverbrauch, Netz, Einspeisung und Speicher ein, sofern die Gesamtzähler zugeordnet sind und die Recorder-Auswertung unter Tarife aktiviert ist. Finanzmanager und Berichte teilen sich einen Recorder-Zwischenspeicher (bis 30 Minuten, bis 24 vergangene Monate plus aktueller Monat).
+- Historisch erfasste Tarifkosten und separat berechnete Referenzkosten werden niemals vermischt. Bei lückenhaftem Tarifarchiv zeigt die Übersicht deutlich gekennzeichnete Referenzwerte auf Basis der eingestellten Tarife. Beide Werte sind in Tabelle, Diagrammen und CSV getrennt. Keine rückdatierten Rechnungsbeträge.
+- Amortisation zeigt den Nutzen auf Basis der tatsächlich vorhandenen gemeinsamen Messstunden und deren Abdeckung. Bei mindestens 90 Tagen an Messstunden und 25 % des Jahres zusätzlich eine separate lineare Rechenannahme für Jahresnutzen und Amortisationsdauer. Saison, Datenlücken und Wetter können die Hochrechnung stark verzerren. Der vollständige Jahreswert bleibt bis zur vollständigen Messabdeckung leer; keine Renditeprognose.
+- Aktualisierung und Berechnung im Hintergrund. Keine Änderung der Zählerzuordnung, Tarife oder Automatik.
+- 33 Python- und sechs JavaScript-Tests bestanden. Live-Test auf Home Assistant ausstehend.
