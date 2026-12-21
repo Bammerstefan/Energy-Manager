@@ -107,5 +107,5 @@ Optionales Benachrichtigungszentrum (Einstellungen, Bereich mit Entscheidungsana
 ## 3.1.2
 Native Home Assistant entity details for live power, battery and entity-backed consumer cards; keyboard accessible.
 
-### 3.1.4
+### 3.1.5
 Calendar-date forecast mapping, local timezone requests, complete hourly day validation including DST.

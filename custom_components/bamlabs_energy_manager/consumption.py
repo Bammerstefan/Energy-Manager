@@ -48,9 +48,14 @@ class Consumption:
             if stamp is None or amount is None:
                 continue
             try:
-                stamp=int(stamp)
+                # Recorder returns `start` as a datetime on current HA releases;
+                # older releases may expose a numeric timestamp.
+                if hasattr(stamp, "timestamp"):
+                    stamp=int(stamp.timestamp())
+                else:
+                    stamp=int(stamp)
                 amount=float(amount)
-            except (TypeError,ValueError,OverflowError):
+            except (TypeError,ValueError,OverflowError,OSError):
                 continue
             if stamp>=current_hour or amount<0 or not isfinite(amount):
                 continue
