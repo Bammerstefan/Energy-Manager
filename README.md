@@ -281,3 +281,23 @@ Validierung: 53 Python-Tests und 14 JavaScript-Testdateien inklusive Live-Sensor
 - Installation: GitHub-Dateien aktualisieren, Release **v4.2.0** erstellen, HACS-Update installieren, Home Assistant neu starten und Browser aktualisieren. Bestehende Integration nicht löschen.
 
 Validierung: 56 Python-Tests und 15 JavaScript-Testdateien; neue Tests für Vergleichshorizonte, Zeitgrenzen, Deduplizierung, fehlende/Null-Erträge, Kennzahlen, Cache, Sichtbarkeit, Sprachen und Zeitraumwechsel. Kein End-to-End-Test in einer laufenden HA-Installation.
+
+## v4.3.0 – Responsive Hauptnavigation
+
+Die bisherigen 17 Reiter sind jetzt in fünf Hauptbereiche organisiert:
+
+- **Übersicht** (direkter Zugang).
+- **Solar & Lernen**: Solarprognose, Lernzentrum.
+- **Energiemanagement**: Speicher, Verbraucher, Heizung, E-Auto, Energieplanung, Energiesparcenter.
+- **Auswertungen**: Statistik, Berichte, Simulation.
+- **System**: Assistent, Anlagenüberwachung, Diagnose, Einrichtung, Einstellungen.
+
+Bei mehr als 960 px verfügbarer Panel-Breite erscheinen die Hauptgruppen waagrecht mit aufklappbaren Untermenüs. Bei 960 px oder weniger erscheint ein aufklappbares Hamburger-Menü mit dem aktuellen Reiter und vertikalen Untermenüs. Maßgeblich ist die Breite innerhalb von Home Assistant, nicht die Bildschirmbreite allein. Keine horizontal scrollende Menüleiste; bei geringer Höhe kann das aufgeklappte Menü vertikal scrollen. Bei Gruppenüberlauf auf dem Desktop können die Hauptgruppen umbrechen.
+
+Aktive Gruppe und aktiver Reiter werden hervorgehoben. Symbole stammen aus Home Assistant. Die bisherigen ausgeblendeten Reiter und optionalen Module bleiben unverändert; komplett leere Gruppen entfallen. Übersicht und Einstellungen bleiben immer zugänglich. Die Navigation ist per Tastatur bedienbar, unterstützt Escape und stellt Fokus nach Reiterwechseln wieder her. Navigationseinträge, Gruppennamen und Menüsteuerung werden auf Deutsch, Englisch und Italienisch beschriftet.
+
+Es werden keine neuen Serveranfragen durch das bloße Öffnen oder Schließen eines Untermenüs ausgelöst; bestehende Modulabfragen starten weiterhin beim Reiterwechsel. Sensorzuordnungen, Tarife, Automatikfreigaben, Lernarchive und Ansichten bleiben unverändert.
+
+Installation: bestehendes GitHub-Repository mit ZIP-Inhalt aktualisieren, Release **v4.3.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und Browser aktualisieren.
+
+Validierung: 56 Python-Tests und 16 JavaScript-Testdateien, einschließlich vollständiger Navigation, Tab-Sichtbarkeit, Übersetzungen, Menü-Zustand, Fokus, Escape, Klick außerhalb, vorhandener Reiteraktionen und responsiver CSS-Regeln. Der optionale echte Chromium-Test (`python tests/browser_navigation_check.py`) wurde wegen fehlendem Browser-Binary übersprungen; die Darstellung auf tatsächlichem Handy/Tablet und in Home Assistant ist noch zu prüfen.
