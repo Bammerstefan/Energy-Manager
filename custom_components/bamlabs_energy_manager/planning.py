@@ -24,3 +24,16 @@ def plan_consumers(rows, consumers, config):
             result.append(dict(item,start=start,end=block[-1]['t'],energy=kw*n,reason='PV-Überschuss; bei mehreren Fenstern niedriger Bezugspreis als Risikopuffer'))
         else: result.append(dict(item,reason='Kein ausreichend sicherer Überschuss im verfügbaren Prognosezeitraum'))
     return result
+
+
+def cautious_rows(rows, bounds, timezone):
+    """Same proportional PV safety margin for all advisory consumer plans."""
+    tz=ZoneInfo(timezone)
+    result=[]
+    for r in rows:
+        day=datetime.fromtimestamp(r['t']-1,tz).date().isoformat()
+        b=bounds.get(day,{})
+        # Daily lower range is not an hourly guarantee.
+        margin=max(0,1-b['low']/b['forecast']) if b.get('low') is not None and b.get('forecast',0)>0 else .25
+        result.append({**r,'feed':max(0,r['feed']-r['pv']*margin)})
+    return result
