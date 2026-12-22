@@ -2,20 +2,32 @@
   "config": {
     "step": {
       "user": {
-        "title": "BamLabs Energy Manager",
-        "description": "Select your sensors.",
+        "title": "Step 1 of 3 – PV and grid",
+        "description": "Select power sensors (W/kW). Total energy meters (Wh/kWh) are optional.",
         "data": {
           "pv": "PV power",
           "load": "House power",
+          "grid": "Grid import",
+          "feed": "Grid export",
           "yield_total": "PV energy total",
           "load_total": "House energy total",
-          "soc": "Battery charge (%)",
           "grid_total": "Grid import total",
           "feed_total": "Grid export total"
         }
       },
+      "storage": {
+        "title": "Step 2 of 3 – Battery storage",
+        "description": "Optional: state of charge, separate charging and discharging power and energy meters. Leave empty if no battery.",
+        "data": {
+          "soc": "Battery state of charge (%)",
+          "charge": "Battery charging (W/kW)",
+          "discharge": "Battery discharging (W/kW)",
+          "charge_total": "Battery charging total",
+          "discharge_total": "Battery discharging total"
+        }
+      },
       "plant": {
-        "title": "PV configuration",
+        "title": "Step 3 of 3 – PV system",
         "description": "South 0°, east −90°, west +90°. Additional planes in panel settings.",
         "data": {
           "kwp": "PV kWp",
@@ -25,8 +37,14 @@
         }
       }
     },
+    "error": {
+      "required_sensor": "Sensor required.",
+      "invalid_sensor": "Sensor not found.",
+      "invalid_unit": "Sensor has an incompatible unit.",
+      "invalid_soc": "Battery charge level must be between 0 and 100%."
+    },
     "abort": {
-      "single_instance_allowed": "Already configured"
+      "single_instance_allowed": "Already configured."
     }
   }
 }

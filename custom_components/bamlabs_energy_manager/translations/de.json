@@ -2,20 +2,32 @@
   "config": {
     "step": {
       "user": {
-        "title": "BamLabs Energy Manager",
-        "description": "Wähle deine Sensoren.",
+        "title": "Schritt 1 von 3 – PV und Netz",
+        "description": "Wähle die Leistungssensoren (W/kW). Zähler in Wh/kWh sind optional.",
         "data": {
           "pv": "PV-Leistung",
           "load": "Hausleistung",
+          "grid": "Netzbezug",
+          "feed": "Einspeisung",
           "yield_total": "PV-Gesamtertrag",
           "load_total": "Hausverbrauch Gesamtzähler",
-          "soc": "Akkuladestand (%)",
           "grid_total": "Netzbezug Gesamtzähler",
           "feed_total": "Einspeisung Gesamtzähler"
         }
       },
+      "storage": {
+        "title": "Schritt 2 von 3 – Speicher",
+        "description": "Optional: Ladestand, getrennte Lade- und Entladeleistung sowie Energiezähler. Ohne Speicher leer lassen.",
+        "data": {
+          "soc": "Akkuladestand (%)",
+          "charge": "Akkuladung (W/kW)",
+          "discharge": "Akkuentladung (W/kW)",
+          "charge_total": "Batterieladung Gesamtzähler",
+          "discharge_total": "Batterieentladung Gesamtzähler"
+        }
+      },
       "plant": {
-        "title": "PV-Anlage",
+        "title": "Schritt 3 von 3 – PV-Anlage",
         "description": "Süd 0°, Ost −90°, West +90°. Weitere Dachflächen in den Einstellungen.",
         "data": {
           "kwp": "PV kWp",
@@ -24,6 +36,12 @@
           "capacity": "Speicher kWh"
         }
       }
+    },
+    "error": {
+      "required_sensor": "Sensor erforderlich.",
+      "invalid_sensor": "Sensor nicht gefunden.",
+      "invalid_unit": "Falsche Einheit des Sensors.",
+      "invalid_soc": "Ladestand muss zwischen 0 und 100 % liegen."
     },
     "abort": {
       "single_instance_allowed": "Bereits eingerichtet."

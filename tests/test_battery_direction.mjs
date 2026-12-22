@@ -1,0 +1,11 @@
+import fs from 'node:fs'; import vm from 'node:vm'; import assert from 'node:assert/strict';
+const source=fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8');
+const ctx={HTMLElement:class{},customElements:{get(){},define(){}}};
+vm.runInNewContext(source+'\n globalThis.checkDirection=reversedBatteryPower;',ctx);
+const charge='sensor.wechselrichter_battery_charge',discharge='sensor.wechselrichter_battery_discharge';
+assert.equal(ctx.checkDirection({charge,discharge}),false);
+assert.equal(ctx.checkDirection({charge:discharge,discharge:charge}),true);
+assert.equal(ctx.checkDirection({charge:'sensor.other_discharge',discharge:'sensor.other_charge'}),false);
+assert.equal(ctx.checkDirection({charge:'',discharge}),false);
+assert.equal(ctx.checkDirection(null),false);
+console.log('Known reversed legacy battery power pair detected, other sensor mappings untouched.');

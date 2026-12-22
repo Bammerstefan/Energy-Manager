@@ -1,6 +1,7 @@
 from pathlib import Path
 import voluptuous as vol
 from .const import ENTITY_KEYS
+from .setup_validation import mapping_errors, UNITS as SETUP_UNITS
 from .weather import Weather
 from .learning import Learning
 from .learning_analysis import analyze
@@ -71,6 +72,10 @@ async def ws_save(hass, connection, msg):
             v=c.get(k,'')
             if not isinstance(v,str) or (v and hass.states.get(v) is None): raise ValueError('Ungültige Entität: '+k)
             out[k]=v
+        current=config_for(hass,entries[0])
+        changed={k:out[k] for k in SETUP_UNITS if out[k]!=current.get(k,'')}
+        invalid=mapping_errors(changed,hass.states.get)
+        if invalid: raise ValueError('Sensorzuordnung prüfen: '+', '.join(k+' ('+' / '.join(SETUP_UNITS[k])+')' for k in invalid))
         for k,lo,hi in [('latitude',-90,90),('longitude',-180,180),('capacity',0,100000),('reserve',0,100),('heater_kw',0,10000),('heat_target',5,35),('heat_flow',20,90),('heat_cop',1,8),('efficiency',0.01,1),('price',-10,100),('feed_price',-10,100),('battery_power',0,100000),('battery_efficiency',0.01,1)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c[k])
         from zoneinfo import ZoneInfo
@@ -574,7 +579,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.11.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.12.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

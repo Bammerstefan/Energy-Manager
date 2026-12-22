@@ -1,0 +1,50 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Passaggio 1 di 3 – FV e rete",
+        "description": "Seleziona i sensori di potenza (W/kW). I contatori di energia totale (Wh/kWh) sono facoltativi.",
+        "data": {
+          "pv": "Potenza FV",
+          "load": "Potenza domestica",
+          "grid": "Prelievo dalla rete",
+          "feed": "Immissione in rete",
+          "yield_total": "Energia FV totale",
+          "load_total": "Consumo domestico totale",
+          "grid_total": "Prelievo totale dalla rete",
+          "feed_total": "Immissione totale in rete"
+        }
+      },
+      "storage": {
+        "title": "Passaggio 2 di 3 – Accumulo",
+        "description": "Facoltativo: stato di carica, potenza di carica e scarica separate e contatori di energia. Lascia vuoto se non hai una batteria.",
+        "data": {
+          "soc": "Stato di carica batteria (%)",
+          "charge": "Potenza di carica (W/kW)",
+          "discharge": "Potenza di scarica (W/kW)",
+          "charge_total": "Energia di carica totale",
+          "discharge_total": "Energia di scarica totale"
+        }
+      },
+      "plant": {
+        "title": "Passaggio 3 di 3 – Impianto FV",
+        "description": "Sud 0°, est −90°, ovest +90°. Altre superfici nelle impostazioni del pannello.",
+        "data": {
+          "kwp": "FV kWp",
+          "tilt": "Inclinazione °",
+          "azimuth": "Azimut °",
+          "capacity": "Accumulo kWh"
+        }
+      }
+    },
+    "error": {
+      "required_sensor": "Sensore obbligatorio.",
+      "invalid_sensor": "Sensore non trovato.",
+      "invalid_unit": "Unità del sensore incompatibile.",
+      "invalid_soc": "Lo stato di carica deve essere tra 0 e 100%."
+    },
+    "abort": {
+      "single_instance_allowed": "Già configurato."
+    }
+  }
+}
