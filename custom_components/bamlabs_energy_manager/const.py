@@ -35,3 +35,7 @@ DEFAULTS.update(ev_enabled=False, ev_soc_entity="", ev_power_entity="", ev_energ
 DEFAULTS.update(monitor_enabled=False, monitor_age=15, monitor_pv_drop=25, monitor_inverter="", monitor_inverter_normal="", monitor_battery="", monitor_battery_normal="")
 
 DEFAULTS.update(consumer_learning_enabled=False)
+
+DEFAULTS.update(assistant_enabled=False, assistant_devices=True, assistant_alerts=True, assistant_costs=True, assistant_margin=25.0)
+
+DEFAULTS.update(heat_plan_enabled=False, heat_plan_pv=True, heat_plan_recommend=True, heat_plan_costs=True, heat_plan_electric=False, heat_plan_pump=False, heat_plan_pellet=False, heat_plan_cop=3.0, heat_plan_pump_kw=0.0, heat_plan_pellet_kw=0.0)

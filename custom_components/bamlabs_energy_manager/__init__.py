@@ -16,11 +16,13 @@ from .notifications import Notifications, FLAGS
 from .tariffs import prices_for
 from .planning import plan_consumers, cautious_rows
 from .daily_cockpit import daily_cockpit
+from .smart_assistant import assistant
 from .control import Control
 from .history import EnergyHistory
 from .history_view import history_view, FLOW_FIELDS
 from .heating import Heating
 from .heating_advisor import heating_advice
+from .heating_plan import heating_plan
 from .energy_balance import balance, period, SECTIONS, SOURCES
 from .savings import savings, window as saving_window, SECTIONS as SAVING_SECTIONS
 from .mobility import plan_ev, ev_history, history_window, SECTIONS as EV_SECTIONS
@@ -86,6 +88,11 @@ async def ws_save(hass, connection, msg):
         out['planes']=vol.Schema([{'kwp':vol.All(vol.Coerce(float),vol.Range(min=0,max=100000)),'azimuth':vol.All(vol.Coerce(float),vol.Range(min=-180,max=180)),'tilt':vol.All(vol.Coerce(float),vol.Range(min=0,max=90))}])(c['planes'])
         out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('power_entity',default=''):str,vol.Optional('energy_entity',default=''):str,vol.Optional('standby_w',default=10):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('cycle_power_w'):vol.All(vol.Coerce(float),vol.Range(min=1,max=100000)),vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
         out['consumer_learning_enabled']=bool(c.get('consumer_learning_enabled',False))
+        for k in ('heat_plan_enabled','heat_plan_pv','heat_plan_recommend','heat_plan_costs','heat_plan_electric','heat_plan_pump','heat_plan_pellet'):out[k]=bool(c.get(k,DEFAULTS[k]))
+        for k,lo,hi in [('heat_plan_cop',1,10),('heat_plan_pump_kw',0,10000),('heat_plan_pellet_kw',0,10000)]:
+            out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        for k in ('assistant_enabled','assistant_devices','assistant_alerts','assistant_costs'):out[k]=bool(c.get(k,DEFAULTS[k]))
+        out['assistant_margin']=vol.All(vol.Coerce(float),vol.Range(min=0,max=80))(c.get('assistant_margin',25))
         for x in out['consumers']:
             if not hass.states.get(x['entity']): raise ValueError('Verbraucher fehlt')
             for key, units in [('power_entity', ('W', 'kW')), ('energy_entity', ('Wh', 'kWh'))]:
@@ -191,7 +198,7 @@ async def refresh_prediction(w):
     w.prediction=(hours,days,model,live)
     return w.prediction
 
-@websocket_api.websocket_command({'type':'bamlabs_energy_manager/weather',vol.Optional('scope',default='full'):vol.In(['overview','overview_cockpit','full'])})
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/weather',vol.Optional('scope',default='full'):vol.In(['overview','overview_cockpit','assistant','full'])})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_weather(hass,connection,msg):
@@ -205,15 +212,19 @@ async def ws_weather(hass,connection,msg):
     now=datetime.now(timezone.utc)
     sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(hours,c['hourly'],l['factors'],w.c,soc,now,prices_for(hass,w.c))
     # Keep the live dashboard independent of detailed planning and diagnostics.
-    if msg.get('scope') in ('overview','overview_cockpit'):
+    if msg.get('scope') in ('overview','overview_cockpit','assistant'):
         seasonal = {}
         if w.c.get('season_enabled') or w.c.get('goals_enabled'):
             seasonal = await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),{**w.c,'comparison_enabled':False})
         result={**w.data,'hours':hours,'smart_days':smart_days,'learning':l,'consumption':c,'simulation':sim,'seasonal':seasonal}
-        if msg.get('scope')=='overview_cockpit' and 'Tagescockpit' not in w.c.get('hidden_sections',[]):
+        if msg.get('scope') in ('overview_cockpit','assistant') and 'Tagescockpit' not in w.c.get('hidden_sections',[]):
             checked_soc=soc if state and state.attributes.get('unit_of_measurement')=='%' else None
             bounds=w.confidence.summary(smart_days,now)
             result['daily_cockpit']=await hass.async_add_executor_job(daily_cockpit,hours,smart_days,c['hourly'],bounds,sim,w.c,checked_soc,now,bool(w.data.get('stale')))
+        if msg.get('scope')=='assistant' and w.c.get('assistant_enabled') and 'Smart Energy Assistant' not in w.c.get('hidden_sections',[]):
+            checked_soc=soc if state and state.attributes.get('unit_of_measurement')=='%' else None
+            bounds=w.confidence.summary(smart_days,now)
+            result['assistant']=await hass.async_add_executor_job(assistant,hours,c['hourly'],bounds,w.c,checked_soc,now,prices_for(hass,w.c),bool(w.data.get('stale')))
         return connection.send_result(msg['id'],result)
     bounds=w.confidence.summary(smart_days,datetime.now(timezone.utc))
     plan=plan_consumers(cautious_rows(sim.get('rows',[]),bounds,w.c['timezone']),w.c['consumers'],w.c)
@@ -294,10 +305,16 @@ async def ws_heating_advice(hass, connection, msg):
     now = datetime.now(timezone.utc)
     pred = getattr(w, 'prediction', None)
     hours, days = (pred[0], pred[1]) if pred else ({}, {})
-    pv_enabled = 'PV-Heizfenster' not in w.c.get('hidden_sections', [])
+    plan_enabled=w.c.get('heat_plan_enabled') and '72-Stunden-Heizungsplan' not in w.c.get('hidden_sections',[])
+    pv_enabled = 'PV-Heizfenster' not in w.c.get('hidden_sections', []) or (plan_enabled and w.c.get('heat_plan_pv',True))
     loads = w.consumption.summary()['hourly'] if pv_enabled else {}
     bounds = w.confidence.summary(days, now) if pv_enabled else {}
     result = await hass.async_add_executor_job(heating_advice, hours, loads, bounds, list(w.heating.rows), dict(w.c), now, bool(w.data.get('stale')))
+    if plan_enabled:
+        state=hass.states.get(w.c.get('soc',''))
+        try:soc=float(state.state) if state and state.attributes.get('unit_of_measurement')=='%' else None
+        except (ValueError,TypeError):soc=None
+        result['plan']=await hass.async_add_executor_job(heating_plan,hours,loads,bounds,list(w.heating.rows),dict(w.c),now,soc,prices_for(hass,w.c),bool(w.data.get('stale')))
     connection.send_result(msg['id'], result)
 
 
@@ -608,7 +625,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.9.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=5.1.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

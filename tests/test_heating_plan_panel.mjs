@@ -1,0 +1,16 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass(),now=Math.floor(Date.now()/1000),cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,charts:[],overview_order:['live'],hidden_sections:['Wärmebedarfsprognose','Heizkostenvergleich','PV-Heizfenster'],consumers:[],planes:[],heat_plan_enabled:true,pellet_entity:'sensor.pellet'};
+p.cfg=cfg;p._h={states:{'sensor.pellet':{state:'<Fehler>'}}};p.tab='Übersicht';
+const totals={hours:72,heat:60,heat_hours:72,electric:60,electric_cost:18,electric_cost_hours:72,pump:20,pump_cost:6,pump_cost_hours:72,pellet:15,pellet_cost:5,pellet_cost_hours:72,pv_feed:5,pv_feed_hours:72,pv_heat_electric:3,pv_heat_electric_hours:72,pv_heat_pump:5,pv_heat_pump_hours:72,temp_min:2,temp_max:10,choices:{electric:0,pump:0,pellet:72}};
+const plan={as_of:now,start:now+3600,end:now+73*3600,expected:72,known:72,status:'ready',mode:'manual',cop:3,pellet_price:.4,enabled:{electric:true,pump:false,pellet:true},capacities:{electric:10,pump:0,pellet:6},totals,days:[{...totals,day:'2026-12-22',start:now+3600,end:now+7200,known:72}],rows:[{t:now+7200,heat:2}],windows:[{start:now+3600,end:now+7200,feed:5,heat:2}]};
+let calls=0;p._h.callWS=async m=>{assert.equal(m.type,'bamlabs_energy_manager/heating_advice');calls++;return {as_of:now,plan};};
+await p.refreshHeatingAdvisor();assert.equal(calls,0);p.tab='Heizung';await p.refreshHeatingAdvisor();assert.equal(calls,1);
+for(const label of ['72-Stunden-Heizungsplan','Heizkosten für den prognostizierten Wärmebedarf','PV-Spielraum für zusätzliche Heizlast','&lt;Fehler&gt;','Heizbedarf nach Tagen'])assert(root.innerHTML.includes(label),label);
+assert(!root.innerHTML.includes('<Fehler>'));assert(!root.innerHTML.includes('NaN'));
+plan.as_of=now-500;p.render();assert(root.innerHTML.includes('Heizungsplan muss aktualisiert werden'));
+plan.as_of=now;cfg.heat_plan_pv=false;cfg.heat_plan_costs=false;p.render();assert(!root.innerHTML.includes('PV-Spielraum für zusätzliche Heizlast'));assert(!root.innerHTML.includes('Heizkosten für den prognostizierten Wärmebedarf'));
+cfg.heat_plan_enabled=false;await p.refreshHeatingAdvisor(true);assert.equal(calls,1);p.render();assert(!root.innerHTML.includes('72-Stunden-Heizungsplan'));
+console.log('Heating plan: optional lazy query, cost/PV visibility, status escaping and expiry passed.');

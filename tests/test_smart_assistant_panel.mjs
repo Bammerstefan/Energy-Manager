@@ -1,0 +1,17 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass(),now=Math.floor(Date.now()/1000),cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,price:.3,charts:[],overview_order:['live'],hidden_sections:['Tagescockpit'],consumers:[],planes:[],assistant_enabled:true,assistant_alerts:true,assistant_devices:true,assistant_costs:true};
+p.cfg=cfg;p._h={states:{}};p.tab='Übersicht';assert.equal(p.weatherScope(),'overview');
+p.tab='Assistent';assert.equal(p.weatherScope(),'assistant');p.render();assert(root.innerHTML.includes('Energieplan wird geladen'));
+let calls=[];const a={as_of:now,start:now+3600,covered_until:now+7200,expected:48,hours:1,status:'partial',reason:'Prognoselücke',totals:{pv:2,cautious_pv:1,load:1,grid:0,cautious_grid:0,priced_hours:0},rows:[{t:now+7200,pv:2,cautious_pv:1,load:1,cautious_grid:0,cautious_feed:0,soc:80,cautious_soc:70}],days:[{day:'2026-12-22',start:now+3600,end:now+7200,hours:1,pv:2,cautious_pv:1,load:1,cautious_grid:0,cautious_soc:70}],devices:[{name:'<Trockner>',start:now+3600,end:now+7200,energy:1,mode:'pv',reason:'PV',pv_difference:.2,priority:1}],alerts:[{kind:'grid',start:now+3600,end:now+7200,value:1}]};
+p._h.callWS=async m=>{calls.push(m.scope);return {assistant:a};};await p.refreshWeather();
+assert.deepEqual(calls,['assistant']);for(const label of ['Smart Energy Assistant','Netzbezug möglich','Dein Energieplan nach Tagen','Solar-Zeitfenster','48-Stunden-Energieverlauf','Modellierte Nettostromkosten','&lt;Trockner&gt;'])assert(root.innerHTML.includes(label),label);
+assert(!root.innerHTML.includes('<Trockner>'));assert(!root.innerHTML.includes('NaN'));
+a.as_of=now-400;p.render();assert(root.innerHTML.includes('Energieplan muss aktualisiert werden'));assert(!root.innerHTML.includes('Solar-Zeitfenster'));
+a.as_of=now;a.devices[0].start=now-1;p.render();assert(root.innerHTML.includes('Zeitfenster inzwischen begonnen'));
+cfg.assistant_alerts=false;cfg.assistant_costs=false;cfg.assistant_devices=false;p.render();assert(!root.innerHTML.includes('Netzbezug möglich'));assert(!root.innerHTML.includes('Modellierte Nettostromkosten'));assert(!root.innerHTML.includes('&lt;Trockner&gt;'));
+cfg.assistant_enabled=false;assert.equal(p.weatherScope(),null);p.render();assert(!root.innerHTML.includes('Vorausschauender Energieplan'));
+cfg.assistant_enabled=true;cfg.hidden_sections.push('Smart Energy Assistant');assert.equal(p.weatherScope(),null);
+console.log('Smart assistant: scoped loading, partial data, expiry, escaping, optional sections passed.');
