@@ -187,7 +187,7 @@ async def refresh_prediction(w):
     w.prediction=(hours,days,model,live)
     return w.prediction
 
-@websocket_api.websocket_command({'type':'bamlabs_energy_manager/weather'})
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/weather',vol.Optional('scope',default='full'):vol.In(['overview','full'])})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_weather(hass,connection,msg):
@@ -199,6 +199,12 @@ async def ws_weather(hass,connection,msg):
     except (ValueError,TypeError): soc=None
     hours, smart_days, model, live = await refresh_prediction(w)
     sim={'reason':'Wetterdaten veraltet'} if w.data.get('stale') else simulate(hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c))
+    # Keep the live dashboard independent of detailed planning and diagnostics.
+    if msg.get('scope') == 'overview':
+        seasonal = {}
+        if w.c.get('season_enabled') or w.c.get('goals_enabled'):
+            seasonal = await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),{**w.c,'comparison_enabled':False})
+        return connection.send_result(msg['id'],{**w.data,'hours':hours,'smart_days':smart_days,'learning':l,'consumption':c,'simulation':sim,'seasonal':seasonal})
     bounds=w.confidence.summary(smart_days,datetime.now(timezone.utc))
     from zoneinfo import ZoneInfo
     cautious=[]
@@ -579,7 +585,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=3.12.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.0.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

@@ -245,3 +245,16 @@ Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stat
 - Native HA-Ersteinrichtung in drei Schritten (PV/Netz, optionaler Speicher, Anlagenparameter), übersetzte Texte in Deutsch, Englisch und Italienisch und Einheitenprüfung. Neue Sensorzuordnungen werden auch beim Speichern im Backend auf kompatible Einheiten geprüft; bereits bestehende unveränderte Legacy-Zuordnungen werden dadurch nicht gesperrt.
 - Sprachwahl Deutsch/Englisch/Italienisch pro Browser und HA-Benutzerkonto: Navigation, Einrichtungsassistent, zentrale Live- und Prognosebeschriftungen, Zahlenformat sowie wesentliche persönliche Ansichtsbedienelemente. Ältere Detailseiten und Meldungen bleiben teilweise deutsch (Hinweis in der Oberfläche), vollständige Übersetzung folgt in einem späteren Update. Standardsprache Deutsch.
 - 52 Python-Tests und zwölf JavaScript-Funktionstests einschließlich Akku-Zuordnung, Vorschlag-/Einheitenprüfung, Sprachwechsel, Entwurf, Archivbestätigung und Konfliktprüfung. Live-Prüfung der nativen HA-Config-Flow und aller Oberflächen steht aus.
+
+## v4.0.0 – Übersicht, Energiefluss und Performance
+
+- Neu gezeichneter, kompakter Energiefluss: PV und Netzbezug laufen zum gemeinsamen Verteiler, Hausverbrauch und Einspeisung von ihm weg. Akku-Ladung und -Entladung haben getrennte, eindeutig gerichtete Linien. Das ist eine Darstellung der Messrichtungen, keine Aussage über den physikalischen Ursprung einzelner Energieanteile.
+- Aktive Richtungen werden hervorgehoben (>20 W), optional mit Animation. Fehlende Messwerte werden als Gedankenstrich angezeigt. PV, Haus, Netz und Akku öffnen die zugeordneten HA-Sensordetails; alle einzelnen Leistungswerte bleiben in den Live-Kacheln anklickbar.
+- Die Dashboard-Wetterabfrage verwendet einen eigenen reduzierten Berechnungsumfang. Ausführliche Planung, Qualitätsanalyse und Diagnose werden erst in den passenden Detailreitern angefordert. Saison und Ziele bleiben optional; der Jahresvergleich wird nicht für die Übersicht berechnet. Einstellungen und unabhängige Reiter benötigen keine Wetterabfrage. Ein Reiterwechsel während einer Abfrage übernimmt keine Antwort aus einem unpassenden Berechnungsumfang.
+- Solarprognosen heute, morgen und übermorgen nutzen lokale Kalenderdaten (keine Hochrechnung fehlender Tage).
+- Kontrast, Fokusmarkierung und kompakte Grafik verbessert. Deutsch/Englisch/Italienisch jetzt mit weiteren Detailüberschriften, Tabellenköpfen und Bedienelementen; dynamische Erklärungen und einige Einstellungsfelder bleiben vorerst deutsch.
+- Keine Änderung von Sensorzuordnungen, Tarifen, Automatikfreigaben, Lernarchiv oder historischen Daten. Persönliche Ansichten und bisherige Einstellungen bleiben erhalten. Bei vertauschter Batterierichtung weiterhin den Einrichtungsassistenten verwenden; keine automatische Umbelegung.
+
+Installation: bestehendes GitHub-Repository mit dem Inhalt dieses ZIPs aktualisieren, neuen Release **v4.0.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und das Dashboard neu laden (gegebenenfalls Strg+F5). Kein Löschen der Integration nötig.
+
+Validierung: Python- und JavaScript-Regressionsprüfungen einschließlich neuer Richtungs-, Übersetzungs-, Scope- und Reiterwechseltests. Kein End-to-End-Test in einer laufenden Home-Assistant-Instanz; tatsächliche Ladezeit und Geräte-Darstellung vor Ort prüfen.
