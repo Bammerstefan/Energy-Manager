@@ -1,0 +1,11 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();p.cfg={notify_enabled:true,notify_surplus:true,notify_service:'notify.mobile_app_stefan',notify_max_per_day:3,notify_start:7,notify_end:22};p._h={services:{notify:{mobile_app_stefan:{},send_message:{}}}};
+const s=p.notificationSettings();for(const k of ['surplus','full_soc','reserve_soc','tomorrow','load_anomaly','low_pv','high_load','daily','repeat_minutes','max_per_day','surplus_minutes'])assert(s.includes('data-key="notify_'+k+'"'));
+assert(s.includes('data-key="notify_surplus" checked'));assert(s.includes('option value="notify.mobile_app_stefan"'));assert(!s.includes('option value="notify.send_message"'));
+assert(p.notificationReport().includes('Noch keine Meldungen'));
+p.weather={notifications:{enabled:true,log:[{time:'2026-12-22',kind:'surplus',message:'<test>'}]}};
+const r=p.notificationReport();assert(r.includes('PV-Überschuss'));assert(r.includes('&lt;test&gt;'));assert(!r.includes('<test>'));
+console.log('Notification panel tests passed');

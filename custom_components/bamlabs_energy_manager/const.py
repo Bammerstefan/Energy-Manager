@@ -18,7 +18,7 @@ DEFAULTS.update(optimizer_enabled=False)
 
 DEFAULTS.update(decision_learning=False, daily_decision_report=False, savings_analysis=False)
 
-DEFAULTS.update(notify_enabled=False, notify_low_pv=False, notify_low_soc=False, notify_cheap=False, notify_daily=False, notify_high_load=False, notify_service='', notify_start=7, notify_end=22, notify_report_hour=20, notify_pv_limit=5.0, notify_soc_limit=15.0, notify_price_limit=0.15, notify_load_limit=8.0, notify_load_minutes=10)
+DEFAULTS.update(notify_enabled=False, notify_low_pv=False, notify_low_soc=False, notify_cheap=False, notify_daily=False, notify_high_load=False, notify_service='', notify_start=7, notify_end=22, notify_report_hour=20, notify_pv_limit=5.0, notify_soc_limit=15.0, notify_price_limit=0.15, notify_load_limit=8.0, notify_load_minutes=10, notify_surplus=False, notify_full_soc=False, notify_reserve_soc=False, notify_tomorrow=False, notify_load_anomaly=False, notify_surplus_kw=2.0, notify_surplus_minutes=10, notify_full_limit=99.0, notify_tomorrow_hour=18, notify_anomaly_factor=1.6, notify_anomaly_min_kw=0.5, notify_repeat_minutes=120, notify_max_per_day=1)
 
 DEFAULTS.update(season_enabled=False, season_mode='auto', comparison_enabled=False, goals_enabled=False, goal_load=500.0, goal_cost=100.0, goal_autarky=70.0, overview_order=['live','forecast','season','goals'])
 
@@ -33,3 +33,5 @@ DEFAULTS.update(saving_week_load=0.0, saving_week_cost=0.0, saving_week_autarky=
 DEFAULTS.update(ev_enabled=False, ev_soc_entity="", ev_power_entity="", ev_energy_entity="", ev_status_entity="", ev_manual_soc=-1.0, ev_capacity=0.0, ev_target_soc=80.0, ev_power_kw=0.0, ev_efficiency=0.9, ev_departure="07:00")
 
 DEFAULTS.update(monitor_enabled=False, monitor_age=15, monitor_pv_drop=25, monitor_inverter="", monitor_inverter_normal="", monitor_battery="", monitor_battery_normal="")
+
+DEFAULTS.update(consumer_learning_enabled=False)

@@ -1,0 +1,17 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass();p.cfg={timezone:'Europe/Vienna',chart_style:'line',charts:[],overview_order:[],hidden_sections:[],goals_enabled:true,goal_load:500,goal_cost:100,goal_autarky:70};p.tab='Berichte';p.render=()=>{};
+const month=new Intl.DateTimeFormat('sv-SE',{timeZone:p.cfg.timezone,year:'numeric',month:'2-digit'}).format(new Date());
+const row={label:month,start:1000,end:11800,expected:3,total_hours:720,pv:6,load:9,grid:3,feed:2,cost:.9,autarky:66.7,matched:3,counts:{pv:3,load:3,grid:3,feed:3,cost:3},prior:{label:'vorher',expected:3,pv:3,load:12,grid:6,counts:{pv:3,load:3,grid:3}}};
+p.reportRows=[row,{label:'alt',end:500,expected:24,total_hours:24,counts:{}}];p.reportPeriod='month';
+const report=p.reports();for(const t of ['Wochen','Berichtsperiode','Vergleich mit Vorperiode','Monatsziele und Fortschritt','Größte Stromverbraucher','Drucken / PDF'])assert(report.includes(t),t);
+assert(p.reportComparison(row).includes('+3'));row.prior.counts.pv=2;assert(!p.reportComparison(row).includes('+3'));
+p.reportSelected='alt';assert.equal(p.selectedReport().label,'alt');p.reportSelected=month;
+let calls=0;p._h={states:{},callWS:async m=>{assert.equal(m.type,'bamlabs_energy_manager/report_consumers');assert.equal(m.label,month);calls++;return {end:row.end,label:month,period:'month',excluded:1,rows:[{name:'<Trockner>',kwh:3,hours:3,expected:3},{name:'Teilwert',kwh:10,hours:1,expected:3}]} }};
+await p.refreshReportDevices();assert.equal(calls,1);
+const devices=p.reportDevicePanel(row);assert(devices.includes('1. &lt;Trockner&gt;'));assert(!devices.includes('2. Teilwert'));
+const print=p.reportPrintHTML(row);assert(print.includes('Energiebericht'));assert(print.includes('Drucken / als PDF speichern'));assert(print.includes('&lt;Trockner&gt;'));assert(!print.includes('<Trockner>'));assert(!print.includes('id="report-devices"'));
+p.cfg.hidden_sections.push('Berichts-Verbraucher');await p.refreshReportDevices();assert.equal(calls,1);assert.equal(p.reportDevicePanel(row),'');
+console.log('Reports PRO selection, comparisons, goals, rankings, print and visibility passed.');

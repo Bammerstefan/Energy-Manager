@@ -24,7 +24,8 @@ from .heating_advisor import heating_advice
 from .energy_balance import balance, period, SECTIONS, SOURCES
 from .savings import savings, window as saving_window, SECTIONS as SAVING_SECTIONS
 from .mobility import plan_ev, ev_history, history_window, SECTIONS as EV_SECTIONS
-from .reports import report
+from .reports import report, period_window, consumer_totals
+from .view_profiles import ViewProfiles
 from .season import analytics
 from .health import health
 from .monitor import live_monitor, pv_monitor, SECTIONS as MONITOR_SECTIONS
@@ -83,7 +84,8 @@ async def ws_save(hass, connection, msg):
         from zoneinfo import ZoneInfo
         ZoneInfo(c['timezone']); out['timezone']=c['timezone']
         out['planes']=vol.Schema([{'kwp':vol.All(vol.Coerce(float),vol.Range(min=0,max=100000)),'azimuth':vol.All(vol.Coerce(float),vol.Range(min=-180,max=180)),'tilt':vol.All(vol.Coerce(float),vol.Range(min=0,max=90))}])(c['planes'])
-        out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('power_entity',default=''):str,vol.Optional('energy_entity',default=''):str,vol.Optional('standby_w',default=10):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
+        out['consumers']=vol.Schema([{'name':str,'entity':str,vol.Optional('power_entity',default=''):str,vol.Optional('energy_entity',default=''):str,vol.Optional('standby_w',default=10):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('cycle_power_w'):vol.All(vol.Coerce(float),vol.Range(min=1,max=100000)),vol.Optional('flexible',default=False):bool,vol.Optional('automatic',default=False):bool,vol.Optional('max_minutes',default=120):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('kw',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=1000)),vol.Optional('minutes',default=60):vol.All(vol.Coerce(int),vol.Range(min=1,max=1440)),vol.Optional('priority',default=50):vol.All(vol.Coerce(int),vol.Range(min=1,max=100)),vol.Optional('min_soc',default=0):vol.All(vol.Coerce(float),vol.Range(min=0,max=100)),vol.Optional('start_hour',default=0):vol.All(vol.Coerce(int),vol.Range(min=0,max=23)),vol.Optional('end_hour',default=24):vol.All(vol.Coerce(int),vol.Range(min=1,max=24))}])(c.get('consumers',[]))
+        out['consumer_learning_enabled']=bool(c.get('consumer_learning_enabled',False))
         for x in out['consumers']:
             if not hass.states.get(x['entity']): raise ValueError('Verbraucher fehlt')
             for key, units in [('power_entity', ('W', 'kW')), ('energy_entity', ('Wh', 'kWh'))]:
@@ -112,10 +114,10 @@ async def ws_save(hass, connection, msg):
         for k in ('decision_learning','daily_decision_report','savings_analysis'): out[k]=bool(c.get(k,False))
         for k in ('notify_enabled', *FLAGS): out[k]=bool(c.get(k,False))
         out['notify_service']=str(c.get('notify_service','')).strip()
-        if out['notify_enabled'] and (not out['notify_service'].startswith('notify.') or not hass.services.has_service('notify',out['notify_service'][7:])): raise ValueError('Gültigen notify-Dienst auswählen')
-        for k,lo,hi in [('notify_start',0,23),('notify_end',0,23),('notify_report_hour',0,23),('notify_load_minutes',1,180)]:
+        if out['notify_enabled'] and (not out['notify_service'].startswith('notify.') or out['notify_service']=='notify.send_message' or not hass.services.has_service('notify',out['notify_service'][7:])): raise ValueError('Gültigen notify-Dienst auswählen')
+        for k,lo,hi in [('notify_start',0,23),('notify_end',0,23),('notify_report_hour',0,23),('notify_load_minutes',1,180),('notify_surplus_minutes',1,180),('notify_tomorrow_hour',0,23),('notify_repeat_minutes',30,1440),('notify_max_per_day',1,5)]:
             out[k]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
-        for k,lo,hi in [('notify_pv_limit',0,100000),('notify_soc_limit',0,100),('notify_price_limit',-10,100),('notify_load_limit',0.01,100000)]:
+        for k,lo,hi in [('notify_pv_limit',0,100000),('notify_soc_limit',0,100),('notify_price_limit',-10,100),('notify_load_limit',0.01,100000),('notify_surplus_kw',0.1,100000),('notify_full_limit',1,100),('notify_anomaly_factor',1.1,10),('notify_anomaly_min_kw',0.1,100000)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
         for k in ('season_enabled','comparison_enabled','goals_enabled'): out[k]=bool(c.get(k,False))
         out['season_mode']=vol.In(['auto','summer','winter','vacation','transition'])(c.get('season_mode','auto'))
@@ -567,7 +569,10 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
+    websocket_api.async_register_command(hass, ws_view_get)
+    websocket_api.async_register_command(hass, ws_view_save)
     websocket_api.async_register_command(hass, ws_reports)
+    websocket_api.async_register_command(hass, ws_report_consumers)
     websocket_api.async_register_command(hass, ws_finance)
     websocket_api.async_register_command(hass, ws_heating_advice)
     websocket_api.async_register_command(hass, ws_energy_balance)
@@ -603,7 +608,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.5.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.9.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):
@@ -707,7 +712,7 @@ async def ws_history(hass, connection, msg):
     rows=await hass.async_add_executor_job(history_view,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),local,recorder,start,end,cfg['timezone'],msg['days']==1)
     connection.send_result(msg['id'],{'rows':rows,'source':note,'missing':missing})
 
-@websocket_api.websocket_command({'type':'bamlabs_energy_manager/reports','period':vol.In(['day','month','year'])})
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/reports','period':vol.In(['day','week','month','year'])})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_reports(hass, connection, msg):
@@ -724,5 +729,83 @@ async def ws_reports(hass, connection, msg):
     ref=cfg.get('finance_reference_price',-1)
     if ref==-1: ref=cfg.get('price')
     if ref is not None and ref<0: ref=None
-    rows=await hass.async_add_executor_job(report,list(w.learning.data.get('rows',[])),loads,list(w.history.rows),cfg['timezone'],msg['period'],now,recorder,ref,cfg.get('feed_price'))
+    rows=await hass.async_add_executor_job(report,list(w.learning.data.get('rows',[])),loads,list(w.history.rows),cfg['timezone'],msg['period'],now,recorder,ref,cfg.get('feed_price'),True)
     connection.send_result(msg['id'],{'rows':rows,'source':note,'reference_price':ref,'feed_price':cfg.get('feed_price')})
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/report_consumers','period':vol.In(['day','week','month','year']),'label':vol.All(str,vol.Length(max=10))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_report_consumers(hass,connection,msg):
+    """Explicit, bounded device counter report. No background query."""
+    import asyncio
+    from homeassistant.helpers.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w:return connection.send_error(msg['id'],'not_ready','Integration nicht verfügbar')
+    cfg=dict(w.c)
+    if 'Berichts-Verbraucher' in cfg.get('hidden_sections',[]):
+        return connection.send_error(msg['id'],'disabled','Verbraucherberichte ausgeblendet')
+    now=datetime.now(timezone.utc)
+    try:
+        start,end=period_window(msg['label'],msg['period'],cfg['timezone'])
+        end=min(end,int(now.timestamp())//3600*3600)
+        if end<start or start<now.timestamp()-4*366*86400:raise ValueError('Zeitraum außerhalb der verfügbaren Historie')
+    except (ValueError,OverflowError):
+        return connection.send_error(msg['id'],'invalid_period','Ungültiger Zeitraum')
+    devices=[]; seen=set(); excluded=0
+    for x in cfg.get('consumers',[]):
+        sensor=x.get('energy_entity') or x.get('entity')
+        st=hass.states.get(sensor) if sensor else None
+        unit=st.attributes.get('unit_of_measurement') if st else None
+        if not str(sensor).startswith('sensor.') or unit not in ('Wh','kWh') or sensor in seen:
+            excluded+=1;continue
+        seen.add(sensor);devices.append({'name':x['name'],'entity':x['entity'],'sensor':sensor,'unit':unit})
+    # Limit one query to 40 distinct meters. Explicitly report omitted devices.
+    excluded+=max(0,len(devices)-40);devices=devices[:40]
+    if not hasattr(w,'report_device_lock'):w.report_device_lock=asyncio.Lock()
+    if w.report_device_lock.locked():
+        return connection.send_error(msg['id'],'busy','Eine Verbraucherabfrage läuft bereits')
+    result=[]
+    async with w.report_device_lock:
+        try:
+            if end>start:
+                for i in range(0,len(devices),4):
+                    batch=devices[i:i+4]
+                    raw=await get_instance(hass).async_add_executor_job(statistics_during_period,hass,datetime.fromtimestamp(start-3600,timezone.utc),datetime.fromtimestamp(end,timezone.utc),{x['sensor'] for x in batch},'hour',None,{'sum'})
+                    for x in batch:
+                        state=hass.states.get(x['sensor'])
+                        if not state or state.attributes.get('unit_of_measurement')!=x['unit']:raise ValueError('Sensoreinheit geändert')
+                    result.extend(await hass.async_add_executor_job(consumer_totals,raw,batch,start,end))
+        except Exception:
+            return connection.send_error(msg['id'],'recorder_error','Verbraucherstatistik nicht verfügbar')
+    connection.send_result(msg['id'],{'label':msg['label'],'period':msg['period'],'start':start,'end':end,'rows':result,'excluded':excluded})
+
+def _view_profiles(hass,connection):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    user=connection.user
+    if not entries or not user or not user.id:return None,None
+    key=entries[0].entry_id
+    profiles=hass.data.setdefault(DOMAIN+'_view_profiles',{})
+    if key not in profiles:profiles[key]=ViewProfiles(storage.Store(hass,1,'bamlabs_views_'+key))
+    return profiles[key],user.id
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/view_get'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_view_get(hass,connection,msg):
+    profiles,user=_view_profiles(hass,connection)
+    if not profiles:return connection.send_error(msg['id'],'not_ready','Benutzerprofil nicht verfügbar')
+    try:result=await profiles.get(user)
+    except Exception:return connection.send_error(msg['id'],'storage_error','Benutzerprofil konnte nicht gelesen werden')
+    connection.send_result(msg['id'],result)
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/view_save','expected':vol.All(int,vol.Range(min=0)),'view':dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_view_save(hass,connection,msg):
+    profiles,user=_view_profiles(hass,connection)
+    if not profiles:return connection.send_error(msg['id'],'not_ready','Benutzerprofil nicht verfügbar')
+    try:result=await profiles.save(user,msg['expected'],msg['view'])
+    except Exception:return connection.send_error(msg['id'],'storage_error','Benutzerprofil konnte nicht gespeichert werden')
+    connection.send_result(msg['id'],result)
