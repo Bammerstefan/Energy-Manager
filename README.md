@@ -315,3 +315,15 @@ Validierung: 56 Python-Tests und 16 JavaScript-Testdateien, einschließlich voll
 Installation: bestehendes GitHub-Repository mit ZIP-Inhalt aktualisieren, Release **v4.4.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und Browser aktualisieren.
 
 Validierung: 62 Python-Tests und 17 JavaScript-Testdateien, einschließlich optionaler Backend-Abfrage, Prognoselücken, fehlender SOC-Daten, Nachtausblick, Live-Ampel, abgelaufener Zeitfenster, Sichtbarkeit und Übersetzungen. Kein End-to-End-Test in einer laufenden HA-Installation; tatsächliche Darstellung und Datenabdeckung vor Ort prüfen.
+
+## v4.5.0 – Persönliche freie Startseiten-Anordnung
+
+- Unter **Übersicht → Ansicht anpassen → Gesamte Startseite anordnen** können jetzt alle freigegebenen und ausgewählten Startseitenbereiche in einer gemeinsamen Reihenfolge angeordnet werden: Live-Kennzahlen, Solarprognosen, Saisonprofil, Energieziele, Tagescockpit, Tagesbilanz, Live-Sensorcheck, Energiefluss, Historische Energiedaten und einzelne bisher freigegebene Dashboard-Diagramme (PV, Verbrauch, Soll/Ist, Speicher, Kosten, Sonnenstunden). Historische Energiedaten bleiben ein zusammenhängender Bereich mit gemeinsamer Zeitraumwahl.
+- **Freie Anordnung aktivieren** oder einen Bereich verschieben/verkleinern. Auf PC per Drag & Drop an den Griffen in der Liste oder direkt an den Bereichen im geöffneten Bearbeitungsmodus; auf Handy, Tablet und per Tastatur auch mit Auf-/Ab-Pfeilen. Voll-/Halbbreite für jeden Bereich; bei einer Panelbreite bis 850 px erscheinen alle Bereiche in einer Spalte. Die tatsächliche Reihenfolge bleibt auch auf kleinen Bildschirmen erhalten.
+- Live-Kennzahlen und Energiefluss werden in der freien Anordnung getrennt dargestellt, sodass sie unabhängig verschoben werden können. Ein Energiefluss erscheint dabei niemals doppelt. Live-Kacheln können weiterhin einzeln angeordnet werden.
+- Bestehende Ansicht bleibt erhalten, bis freie Anordnung ausdrücklich aktiviert wird. Installation/Kompakt bleiben die bekannten Ansichten. Persönliche Anordnung, Größen und Sichtbarkeit werden weiterhin lokal pro HA-Benutzer und Browser gespeichert (kein geräteübergreifender Sync). Beim erneuten Aktivieren eines Bereichs bleibt seine gespeicherte Position erhalten. Über **Zurücksetzen** kann die Installationsansicht wiederhergestellt werden.
+- Installationseinstellungen, Modulfreigaben, Sensorzuordnungen und Lernarchive bleiben unverändert. Ausblenden und Verschieben erzeugen keine zusätzliche Planung oder Gerätesteuerung. Die übrigen Detailreiter behalten ihr bisheriges Layout.
+- Neue UI-Labels in Deutsch, Englisch und Italienisch.
+- Installation: GitHub-Dateien aktualisieren, Release **v4.5.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und Browser aktualisieren.
+
+Validierung: 62 Python-Tests und 18 JavaScript-Testdateien, einschließlich freier Reihenfolge, Migration, Halbbreite, Sichtbarkeit, erneuter Aktivierung, Benutzertrennung, fehlerhafter gespeicherter Werte, Drag-&-Drop-Ereignissen und Pfeiltasten. Kein tatsächlicher End-to-End-Browsertest in Home Assistant; Touch- und Desktop-Darstellung vor Ort prüfen.
