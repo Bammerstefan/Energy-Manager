@@ -1,0 +1,14 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass(),now=Math.floor(Date.now()/1000),cfg={timezone:'Europe/Vienna',capacity:20,reserve:10,charts:[],overview_order:['live'],hidden_sections:['Speicherausblick','Wetterreserve'],consumers:[],planes:[],storage_pro_enabled:true,storage_pro_tariff:true};
+p.cfg=cfg;p._h={states:{}};p.tab='Übersicht';let calls=0;
+const plan={as_of:now,start:now+3600,end:now+73*3600,covered_until:now+7200,expected:72,hours:1,status:'partial',reason:'Prognoselücke',season:'winter',reserve:10,planning_reserve:20,maximum:100,initial_soc:80,end_soc:75,cautious_end_soc:70,totals:{grid:0,cautious_grid:1,cautious_charge:0,cautious_discharge:2},rows:[{t:now+7200,soc:75,cautious_soc:70}],night:{start:now+3600,end:now+7200,hours:1,target_soc:40,projected_soc:80,pv:0,load:2},target24:{reason:'Fehlende Prognose'},tariff:{start:now+3600,end:now+7200,hours:1,initial_soc:80,end_soc:70,baseline_cost:3,cost:2,baseline_wear:.2,wear:.3,difference:.9,gridcharge:1,windows:[{start:now+3600,end:now+7200,charge:1,price:.1}]},cycles:[{days:7,expected:168,charge:1,charge_hours:2,discharge:2,discharge_hours:2,matched:2,discharge_cycles:.1,throughput_cycles:.075}]};
+p._h.callWS=async m=>{assert.equal(m.type,'bamlabs_energy_manager/battery_outlook');calls++;return {as_of:now,pro:plan};};
+await p.refreshBatteryOutlook();assert.equal(calls,0);p.tab='Speicher';await p.refreshBatteryOutlook();assert.equal(calls,1);
+for(const label of ['Speichermanager PRO','Akku-Ausblick 72 Stunden','Empfohlener Ladestand für die kommende Nacht','Tarif-Simulation mit gleichem Endladestand','Äquivalente Entladezyklen','Prognoselücke'])assert(root.innerHTML.includes(label),label);
+assert(!root.innerHTML.includes('NaN'));plan.as_of=now-400;p.render();assert(root.innerHTML.includes('Speicherplanung muss aktualisiert werden'));assert(!root.innerHTML.includes('Tarif-Simulation mit gleichem Endladestand'));
+plan.as_of=now;cfg.storage_pro_targets=false;cfg.storage_pro_cycles=false;cfg.storage_pro_tariff=false;p.render();assert(!root.innerHTML.includes('Äquivalente Entladezyklen'));assert(!root.innerHTML.includes('Tarif-Simulation mit gleichem Endladestand'));
+cfg.storage_pro_enabled=false;await p.refreshBatteryOutlook(true);assert.equal(calls,1);p.render();assert(!root.innerHTML.includes('Speichermanager PRO'));
+console.log('Storage PRO: optional scope, tariff and cycle toggles, expiry and coverage passed.');

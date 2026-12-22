@@ -1,0 +1,15 @@
+import fs from 'node:fs';import vm from 'node:vm';import assert from 'node:assert/strict';
+let Klass;const root={innerHTML:'',querySelectorAll(){return []},querySelector(){return null}};
+const ctx={HTMLElement:class{attachShadow(){this.shadowRoot=root}isConnected=true},customElements:{get(){},define(n,k){Klass=k}},setTimeout,clearTimeout,console,Intl,Date,Map,Set,Math,Number,JSON};
+vm.runInNewContext(fs.readFileSync(new URL('../custom_components/bamlabs_energy_manager/frontend/panel.js',import.meta.url),'utf8'),ctx);
+const p=new Klass(),now=Math.floor(Date.now()/1000),cfg={timezone:'Europe/Vienna',capacity:0,charts:[],overview_order:['live'],hidden_sections:[],consumers:[],planes:[],tariff_pro_enabled:true};
+p.cfg=cfg;p._h={states:{}};p.tab='Übersicht';let calls=0;
+const data={as_of:now,expected:168,priced_hours:1,current:-.1,cheap_hours:1,high_hours:0,rows:[{t:now+3600,price:-.1},{t:now+7200,price:null}],windows:[],totals:{matched:1,expected:168,dynamic:-.1,fixed:.3,difference:.4},days:[],devices:[{name:'<test>',pv:null,grid:null}]};
+p._h.callWS=async m=>{assert.equal(m.type,'bamlabs_energy_manager/tariff_pro');calls++;return data};
+await p.refreshTariffPro();assert.equal(calls,0);p.tab='Energieplanung';await p.refreshTariffPro();assert.equal(calls,1);
+for(const label of ['Stromtarifmanager','Kostenprognose','Nicht veröffentlicht','&lt;test&gt;'])assert(root.innerHTML.includes(label),label);
+assert(!root.innerHTML.includes('NaN'));await p.refreshTariffPro();assert.equal(calls,1);
+data.as_of=now-400;p.render();assert(root.innerHTML.includes('Tarifdaten müssen aktualisiert werden'));
+data.as_of=now;cfg.tariff_pro_costs=false;cfg.tariff_pro_devices=false;p.render();assert(!root.innerHTML.includes('Kostenprognose · nächste 7 Tage'));assert(!root.innerHTML.includes('&lt;test&gt;'));
+cfg.tariff_pro_enabled=false;await p.refreshTariffPro(true);assert.equal(calls,1);p.render();assert(!root.innerHTML.includes('Stromtarifmanager'));
+console.log('Tariff manager scope, cache, missing price, expiry and switches passed.');
