@@ -28,6 +28,7 @@ from .season import analytics
 from .health import health
 from .monitor import live_monitor, pv_monitor, SECTIONS as MONITOR_SECTIONS
 from .quality import forecast_quality
+from .forecast_review import review as forecast_review
 from .smart import forecast as smart_forecast
 from .realtime import realtime, weather_scores
 from .confidence import Confidence, patterns
@@ -218,6 +219,23 @@ async def ws_weather(hass,connection,msg):
     strategy={} if w.data.get('stale') else await hass.async_add_executor_job(energy_plan,hours,c['hourly'],l['factors'],w.c,soc,datetime.now(timezone.utc),prices_for(hass,w.c),bounds,w.heating.summary())
     details=await hass.async_add_executor_job(cockpit,list(w.learning.data.get('rows',[])),hours,live,plan,w.c['timezone'],datetime.now(timezone.utc))
     connection.send_result(msg['id'],{**w.data,'cockpit':details,'health':health(w.learning.data.get('rows',[]),w.consumption.data.get('rows',[]),w.history.rows,w.c) if w.c.get('health_enabled') else {},'seasonal':await hass.async_add_executor_job(analytics,list(w.learning.data.get('rows',[])),list(w.consumption.data.get('rows',[])),list(w.history.rows),w.c),'decisions':w.decisions.summary(),'notifications':w.notifications.summary(),'strategy':strategy,'hours':hours,'smart_days':smart_days,'smart_model':model,'realtime':live,'confidence':w.confidence.summary(smart_days,datetime.now(timezone.utc)),'plant_diagnostics':plant_diagnostics(w.learning.data.get('rows',[])),'patterns':patterns(w.learning.data.get('rows',[]),w.c['timezone']),'weather_scores':weather_scores(w.learning.data.get('rows',[])),'forecast_quality':forecast_quality(w.learning.data.get('rows',[])), 'heating':w.heating.summary(),'learning':l,'consumption':c,'simulation':sim,'control':w.control.status(),'consumer_plan':plan})
+
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/forecast_review',vol.Optional('days',default=30):vol.In([7,30,90])})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_forecast_review(hass, connection, msg):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    w = hass.data.get(DOMAIN, {}).get(entries[0].entry_id) if entries else None
+    if not w or not hasattr(w, 'confidence'):
+        return connection.send_error(msg['id'], 'not_ready', 'Prognosearchiv noch nicht verfügbar')
+    if 'Tagesprognose-Vergleich' in w.c.get('hidden_sections', []):
+        return connection.send_result(msg['id'], {})
+    data = w.confidence.data
+    result = await hass.async_add_executor_job(
+        forecast_review, list(data.get('verified', [])), list(data.get('issued', {}).values()),
+        w.c['timezone'], datetime.now(timezone.utc), msg.get('days',30))
+    connection.send_result(msg['id'], result)
+
 
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/learning_analysis'})
 @websocket_api.require_admin
@@ -545,6 +563,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_weather)
     websocket_api.async_register_command(hass, ws_learning_analysis)
+    websocket_api.async_register_command(hass, ws_forecast_review)
     websocket_api.async_register_command(hass, ws_battery_outlook)
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
@@ -585,7 +604,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.1.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=4.2.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

@@ -270,3 +270,14 @@ Validierung: Python- und JavaScript-Regressionsprüfungen einschließlich neuer 
 Installation wie v4.0.0: Dateien im bestehenden GitHub-Repository aktualisieren, Release **v4.1.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und das Dashboard neu laden.
 
 Validierung: 53 Python-Tests und 14 JavaScript-Testdateien inklusive Live-Sensorcheck, fehlender Messwerte, Umrechnung, Netzsaldo, lokalen Einstellungen, Live-DOM-Updates und Sprachwechsel. Keine Prüfung in einer laufenden HA-Installation; tatsächliche Darstellung vor Ort prüfen.
+
+## v4.2.0 – Tagesprognose-Vergleich
+
+- Neuer Bereich im Reiter **Solarprognose**. Vergleicht archivierte Tagesvorhersagen mit tatsächlich verifizierten Tageserträgen, getrennt nach Prognosehorizont (am selben Tag, einen Tag vorher, zwei Tage vorher).
+- Zeitraumwahl: letzte 7, 30 oder 90 **abgeschlossene lokale Kalendertage**. Anzeige von bestätigten, noch ausstehenden und übrigen Tagen, mittlerem absoluten Tagesfehler (MAE), mittlerer Über-/Unterschätzung (Bias), gewichtetem absoluten Prozentfehler (WAPE), Prognose- und Ist-Summe für identische Vergleichstage, Diagramm und Tagesübersicht.
+- Nutzt ausschließlich das bestehende Confidence-Archiv: erste verfügbare Prognose in der lokalen Stunde von 04:00 bis 05:00; Bestätigung nur für Tage mit vollständigen stündlichen Ertragswerten. Kein rückwirkendes Erfinden von Vorhersagen, kein Nullsetzen fehlender Stunden. Bei fehlendem Vergleich bleiben Fehlerwerte leer; bei null Gesamtertrag bleibt WAPE leer. Es kann deshalb zunächst wenig oder kein Vergleichsmaterial geben.
+- Wie bisher ist das Ergebnis eine historische Bewertung, keine garantierte Genauigkeit. Keine Änderung der Prognosemodelle, des Archivs, der Sensorzuordnungen oder der Automatik.
+- Unter Einstellungen → Dashboard → Detailbereiche kann **Tagesprognose-Vergleich** deaktiviert werden. Separater, administrativ geschützter WebSocket-Endpunkt, nur beim geöffneten Solarprognose-Reiter, 5-Minuten-Cache und manuelles Aktualisieren. Zeitraumwechsel während einer Abfrage werden berücksichtigt. Neue Texte in Deutsch, Englisch und Italienisch.
+- Installation: GitHub-Dateien aktualisieren, Release **v4.2.0** erstellen, HACS-Update installieren, Home Assistant neu starten und Browser aktualisieren. Bestehende Integration nicht löschen.
+
+Validierung: 56 Python-Tests und 15 JavaScript-Testdateien; neue Tests für Vergleichshorizonte, Zeitgrenzen, Deduplizierung, fehlende/Null-Erträge, Kennzahlen, Cache, Sichtbarkeit, Sprachen und Zeitraumwechsel. Kein End-to-End-Test in einer laufenden HA-Installation.
