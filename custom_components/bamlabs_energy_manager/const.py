@@ -39,3 +39,7 @@ DEFAULTS.update(consumer_learning_enabled=False)
 DEFAULTS.update(assistant_enabled=False, assistant_devices=True, assistant_alerts=True, assistant_costs=True, assistant_margin=25.0)
 
 DEFAULTS.update(heat_plan_enabled=False, heat_plan_pv=True, heat_plan_recommend=True, heat_plan_costs=True, heat_plan_electric=False, heat_plan_pump=False, heat_plan_pellet=False, heat_plan_cop=3.0, heat_plan_pump_kw=0.0, heat_plan_pellet_kw=0.0)
+
+DEFAULTS.update(storage_pro_enabled=False,storage_pro_targets=True,storage_pro_cycles=True,storage_pro_tariff=False,storage_pro_season='auto',storage_pro_summer_buffer=0.0,storage_pro_transition_buffer=5.0,storage_pro_winter_buffer=10.0)
+
+DEFAULTS.update(tariff_pro_enabled=False,tariff_pro_costs=True,tariff_pro_devices=True,tariff_pro_window_hours=3,notify_tariff_low=False,notify_tariff_high=False,notify_tariff_low_limit=.12,notify_tariff_high_limit=.35)

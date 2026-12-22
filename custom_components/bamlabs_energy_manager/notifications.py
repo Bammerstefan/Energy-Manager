@@ -6,9 +6,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval
 from .simulation import simulate
 from .tariffs import prices_for
+from .tariff_manager import price_alerts
 from .notification_rules import live_conditions, sustained, may_send, record_delivery, valid
 
-FLAGS=('notify_low_pv','notify_low_soc','notify_cheap','notify_daily','notify_high_load','notify_surplus','notify_full_soc','notify_reserve_soc','notify_tomorrow','notify_load_anomaly')
+FLAGS=('notify_low_pv','notify_low_soc','notify_cheap','notify_daily','notify_high_load','notify_surplus','notify_full_soc','notify_reserve_soc','notify_tomorrow','notify_load_anomaly','notify_tariff_low','notify_tariff_high')
 def allowed(hour,start,end):
     return start==end or (start<=hour<end if start<end else hour>=start or hour<end)
 def candidates(c,now,days,rows,load,report):
@@ -81,6 +82,8 @@ class Notifications:
             v=self.value(k,{'Wh':.001,'kWh':1}); vals.append(f'{label}: {v:.2f} kWh' if v is not None else f'{label}: keine Messung')
         report='Tageszwischenstand: '+ ' · '.join(vals)
         messages=candidates(c,now,days,rows,load if 'high_load' in ready else None,report)
+        if c.get('notify_tariff_low') or c.get('notify_tariff_high'):
+            messages.update(price_alerts(c,(prices_for(self.hass,c) or {}).get(int(ts)//3600*3600+3600)))
         if 'surplus' in ready:messages['surplus']=f"Seit mindestens {c.get('notify_surplus_minutes',10)} min PV-Überschuss; aktuell {values['feed']:.2f} kW Einspeisung. Momentaufnahme, keine Schaltfreigabe."
         if 'full_soc' in ready:messages['full_soc']=f"Akku-Ladestand {values['soc']:.0f} % (eingestellte Meldeschwelle erreicht)."
         if 'reserve_soc' in ready:messages['reserve_soc']=f"Akku-Ladestand {values['soc']:.0f} %; Mindestreserve {c['reserve']:.0f} % erreicht oder unterschritten."

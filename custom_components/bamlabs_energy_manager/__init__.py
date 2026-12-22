@@ -6,6 +6,7 @@ from .weather import Weather
 from .learning import Learning
 from .learning_analysis import analyze
 from .battery_outlook import outlook
+from .storage_pro import storage_pro
 from .finance import finance, counter_rows
 from .cockpit import cockpit
 from .consumption import Consumption
@@ -17,6 +18,7 @@ from .tariffs import prices_for
 from .planning import plan_consumers, cautious_rows
 from .daily_cockpit import daily_cockpit
 from .smart_assistant import assistant
+from .tariff_manager import tariff_manager
 from .control import Control
 from .history import EnergyHistory
 from .history_view import history_view, FLOW_FIELDS
@@ -117,6 +119,11 @@ async def ws_save(hass, connection, msg):
         out['planning_extra_reserve']=vol.All(vol.Coerce(float),vol.Range(min=0,max=100))(c.get('planning_extra_reserve',15))
         for k,lo,hi in [('storage_max_soc',0,100),('storage_weather_reserve',0,100),('storage_wear',0,10)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        for k in ('storage_pro_enabled','storage_pro_targets','storage_pro_cycles','storage_pro_tariff'):out[k]=bool(c.get(k,DEFAULTS[k]))
+        for k in ('tariff_pro_enabled','tariff_pro_costs','tariff_pro_devices'):out[k]=bool(c.get(k,DEFAULTS[k]))
+        out['tariff_pro_window_hours']=vol.All(vol.Coerce(int),vol.Range(min=1,max=12))(c.get('tariff_pro_window_hours',3))
+        out['storage_pro_season']=vol.In(['auto','summer','transition','winter'])(c.get('storage_pro_season','auto'))
+        for k in ('storage_pro_summer_buffer','storage_pro_transition_buffer','storage_pro_winter_buffer'):out[k]=vol.All(vol.Coerce(float),vol.Range(min=0,max=100))(c.get(k,DEFAULTS[k]))
         if out['storage_max_soc']<out['reserve']: raise ValueError('Maximaler SOC kleiner als Mindestreserve')
         for k in ('decision_learning','daily_decision_report','savings_analysis'): out[k]=bool(c.get(k,False))
         for k in ('notify_enabled', *FLAGS): out[k]=bool(c.get(k,False))
@@ -124,8 +131,9 @@ async def ws_save(hass, connection, msg):
         if out['notify_enabled'] and (not out['notify_service'].startswith('notify.') or out['notify_service']=='notify.send_message' or not hass.services.has_service('notify',out['notify_service'][7:])): raise ValueError('Gültigen notify-Dienst auswählen')
         for k,lo,hi in [('notify_start',0,23),('notify_end',0,23),('notify_report_hour',0,23),('notify_load_minutes',1,180),('notify_surplus_minutes',1,180),('notify_tomorrow_hour',0,23),('notify_repeat_minutes',30,1440),('notify_max_per_day',1,5)]:
             out[k]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
-        for k,lo,hi in [('notify_pv_limit',0,100000),('notify_soc_limit',0,100),('notify_price_limit',-10,100),('notify_load_limit',0.01,100000),('notify_surplus_kw',0.1,100000),('notify_full_limit',1,100),('notify_anomaly_factor',1.1,10),('notify_anomaly_min_kw',0.1,100000)]:
+        for k,lo,hi in [('notify_pv_limit',0,100000),('notify_soc_limit',0,100),('notify_price_limit',-10,100),('notify_tariff_low_limit',-10,100),('notify_tariff_high_limit',-10,100),('notify_load_limit',0.01,100000),('notify_surplus_kw',0.1,100000),('notify_full_limit',1,100),('notify_anomaly_factor',1.1,10),('notify_anomaly_min_kw',0.1,100000)]:
             out[k]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))(c.get(k,DEFAULTS[k]))
+        if out['notify_tariff_low_limit']>=out['notify_tariff_high_limit']:raise ValueError('Niedrige Preisgrenze muss unter hoher Preisgrenze liegen')
         for k in ('season_enabled','comparison_enabled','goals_enabled'): out[k]=bool(c.get(k,False))
         out['season_mode']=vol.In(['auto','summer','winter','vacation','transition'])(c.get('season_mode','auto'))
         for k,lo,hi in [('goal_load',0,10000000),('goal_cost',0,10000000),('goal_autarky',0,100)]:
@@ -267,6 +275,29 @@ async def ws_learning_analysis(hass, connection, msg):
     connection.send_result(msg['id'], result)
 
 
+@websocket_api.websocket_command({'type':'bamlabs_energy_manager/tariff_pro'})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_tariff_pro(hass, connection, msg):
+    entries=hass.config_entries.async_entries(DOMAIN)
+    w=hass.data.get(DOMAIN,{}).get(entries[0].entry_id) if entries else None
+    if not w:return connection.send_error(msg['id'],'not_ready','Tarifmanager noch nicht verfügbar')
+    if not w.c.get('tariff_pro_enabled') or 'Stromtarifmanager' in w.c.get('hidden_sections',[]):
+        return connection.send_result(msg['id'],{})
+    cfg=dict(w.c); now=datetime.now(timezone.utc)
+    pred=getattr(w,'prediction',None)
+    hours,days=(pred[0],pred[1]) if pred else ({},{})
+    energy=cfg.get('tariff_pro_costs',True) or cfg.get('tariff_pro_devices',True)
+    loads=w.consumption.summary()['hourly'] if energy else {}
+    bounds=w.confidence.summary(days,now) if energy else {}
+    state=hass.states.get(cfg.get('soc',''))
+    try:soc=float(state.state) if state and state.attributes.get('unit_of_measurement')=='%' else None
+    except (ValueError,TypeError):soc=None
+    prices=prices_for(hass,{**cfg,'dynamic_tariff':True})
+    result=await hass.async_add_executor_job(tariff_manager,hours,loads,bounds,cfg,soc,now,prices,bool(w.data.get('stale')))
+    connection.send_result(msg['id'],result)
+
+
 @websocket_api.websocket_command({'type':'bamlabs_energy_manager/battery_outlook'})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -277,7 +308,8 @@ async def ws_battery_outlook(hass, connection, msg):
         return connection.send_error(msg['id'], 'not_ready', 'Speicherprognose noch nicht verfügbar')
     hidden = w.c.get('hidden_sections', [])
     a, b = 'Speicherausblick' not in hidden, 'Wetterreserve' not in hidden
-    if not (a or b):
+    pro=w.c.get('storage_pro_enabled') and 'Speichermanager PRO' not in hidden
+    if not (a or b or pro):
         return connection.send_result(msg['id'], {})
     now = datetime.now(timezone.utc)
     state = hass.states.get(w.c['soc']) if w.c.get('soc') else None
@@ -289,8 +321,10 @@ async def ws_battery_outlook(hass, connection, msg):
     hours, days = (pred[0], pred[1]) if pred else ({}, {})
     loads = w.consumption.summary()['hourly']
     bounds = w.confidence.summary(days, now)
-    result = await hass.async_add_executor_job(
-        outlook, hours, loads, bounds, w.c, soc, now, bool(w.data.get('stale')), a, b)
+    result = await hass.async_add_executor_job(outlook, hours, loads, bounds, w.c, soc, now, bool(w.data.get('stale')), a, b) if a or b else {'as_of':int(now.timestamp())}
+    if pro:
+        history=list(getattr(getattr(w,'history',None),'rows',[])) if w.c.get('storage_pro_cycles',True) else []
+        result['pro']=await hass.async_add_executor_job(storage_pro,hours,loads,bounds,history,dict(w.c),soc,now,prices_for(hass,w.c),bool(w.data.get('stale')))
     connection.send_result(msg['id'], result)
 
 
@@ -583,6 +617,7 @@ async def async_setup(hass, config):
     websocket_api.async_register_command(hass, ws_learning_analysis)
     websocket_api.async_register_command(hass, ws_forecast_review)
     websocket_api.async_register_command(hass, ws_battery_outlook)
+    websocket_api.async_register_command(hass, ws_tariff_pro)
     websocket_api.async_register_command(hass, ws_arm)
     websocket_api.async_register_command(hass, ws_diagnostics)
     websocket_api.async_register_command(hass, ws_export)
@@ -625,7 +660,7 @@ async def async_setup_entry(hass, entry):
     await w.notifications.start()
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if not hass.data.get(DOMAIN + '_keep_panel'):
-        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=5.1.0', require_admin=True)
+        await panel_custom.async_register_panel(hass, webcomponent_name='bamlabs-energy-manager-panel', frontend_url_path=PANEL, sidebar_title='BamLabs Energy Manager', sidebar_icon='mdi:home-lightning-bolt', module_url='/bamlabs_energy_manager_static/panel.js?v=5.3.0', require_admin=True)
     return True
 
 async def async_unload_entry(hass, entry):

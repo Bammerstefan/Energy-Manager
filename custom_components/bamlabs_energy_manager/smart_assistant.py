@@ -51,10 +51,10 @@ def _device_windows(rows,devices,cfg,tz):
     return result
 
 
-def assistant(hours,loads,bounds,cfg,soc,now,prices=None,stale=False):
+def assistant(hours,loads,bounds,cfg,soc,now,prices=None,stale=False,horizon=48):
     """Next 48 complete UTC hours, grouped by local date. Gaps stop the model."""
-    start=int(now.timestamp())//3600*3600+3600;end=start+48*3600
-    result={'status':'missing','as_of':int(now.timestamp()),'start':start,'end':end,'hours':0,'expected':48,'rows':[],'days':[],'devices':[],'alerts':[],'reason':None}
+    start=int(now.timestamp())//3600*3600+3600;end=start+horizon*3600
+    result={'status':'missing','as_of':int(now.timestamp()),'start':start,'end':end,'hours':0,'expected':horizon,'rows':[],'days':[],'devices':[],'alerts':[],'reason':None}
     if stale:return {**result,'status':'stale','reason':'Wetterprognose ist veraltet'}
     cap=cfg.get('capacity',0);reserve=cfg.get('reserve',0);maximum=cfg.get('storage_max_soc',100);limit=cfg.get('battery_power',0);efficiency=cfg.get('battery_efficiency',1)
     if not number(cap) or cap<0:return {**result,'reason':'Speicherkapazität ungültig'}
@@ -83,7 +83,7 @@ def assistant(hours,loads,bounds,cfg,soc,now,prices=None,stale=False):
         rows.append(row)
     result['hours']=len(rows)
     if not rows:return result
-    result['status']='ready' if len(rows)==48 else 'partial';result['covered_until']=rows[-1]['t']
+    result['status']='ready' if len(rows)==horizon else 'partial';result['covered_until']=rows[-1]['t']
     def sum_rows(group):
         totals={k:round(sum(r[k] for r in group),3) for k in ('pv','load','grid','feed','cautious_pv','cautious_grid','cautious_feed')}
         totals['hours']=len(group);totals['priced_hours']=sum(r.get('cost') is not None for r in group)
