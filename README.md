@@ -258,3 +258,15 @@ Tests: `python -m unittest discover -s tests -v`, `node tests/test_consumer_stat
 Installation: bestehendes GitHub-Repository mit dem Inhalt dieses ZIPs aktualisieren, neuen Release **v4.0.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und das Dashboard neu laden (gegebenenfalls Strg+F5). Kein Löschen der Integration nötig.
 
 Validierung: Python- und JavaScript-Regressionsprüfungen einschließlich neuer Richtungs-, Übersetzungs-, Scope- und Reiterwechseltests. Kein End-to-End-Test in einer laufenden Home-Assistant-Instanz; tatsächliche Ladezeit und Geräte-Darstellung vor Ort prüfen.
+
+## v4.1.0 – Live-Sensorcheck und Tagesbilanz
+
+- Live-Sensorcheck im Reiter Diagnose: PV, Haus, Netzbezug, Einspeisung, bei konfiguriertem Speicher auch Akkuladung, Akkuentladung und Ladestand sowie die vier Tageszähler. Zeigt Entität, gültigen Messwert, erwartete Einheit und die letzte HA-Aktualisierung. Unterscheidet nicht zugeordnet, fehlend, nicht verfügbar, ungültige Zahl, falsche Einheit und Wertebereich. Echte Null bleibt ein gültiger Wert. Ein bekanntes vertauschtes FoxESS-Akkupaar wird als Hinweis erkannt, andere Zuordnungen werden nicht geraten oder automatisch geändert. Zeitangabe ist kein Nachweis einer aktuellen Geräteübertragung.
+- Optionale Tagesbilanz mit PV-Ertrag, Hausverbrauch, Netzbezug, Einspeisung und Netzsaldo (Bezug minus Einspeisung). Liest ausschließlich zugeordnete Tageszähler (bzw. vorhandene Legacy-Tageszähler), normalisiert Wh/kWh und zeigt fehlende Werte als Gedankenstrich. Kein Hochrechnen aus Momentanleistung und kein Ersatz fehlender Tageszähler durch Gesamtzähler.
+- Beide Ansichten lassen sich auf der Übersicht unter **Ansicht anpassen** unabhängig aktivieren/deaktivieren. Standardmäßig aus, im Kompaktprofil ausgeblendet. Diagnose bleibt unabhängig von der persönlichen Ansicht verfügbar. Die Präferenzen werden wie bisher lokal pro HA-Benutzer und Browser gespeichert.
+- Live-Werte werden ohne zusätzliche WebSocket-Abfragen aus bereits gelieferten HA-Zuständen aktualisiert. Der Sensorcheck aktualisiert Messwerte, Status und Zeitangaben ohne vollständiges Neuzeichnen der Seite bei relevanten Zustandsänderungen. Neue UI-Labels in Deutsch, Englisch und Italienisch.
+- Keine Änderung von Sensorzuordnungen, Tarifen, Automatikfreigaben, Archivformaten oder Lernarchiven.
+
+Installation wie v4.0.0: Dateien im bestehenden GitHub-Repository aktualisieren, Release **v4.1.0** erstellen, HACS-Update einspielen, Home Assistant neu starten und das Dashboard neu laden.
+
+Validierung: 53 Python-Tests und 14 JavaScript-Testdateien inklusive Live-Sensorcheck, fehlender Messwerte, Umrechnung, Netzsaldo, lokalen Einstellungen, Live-DOM-Updates und Sprachwechsel. Keine Prüfung in einer laufenden HA-Installation; tatsächliche Darstellung vor Ort prüfen.
